@@ -1,0 +1,23 @@
+import { Router } from 'express';
+import { createHealthController } from '../controllers/healthController.js';
+import { createNodesController } from '../controllers/nodesController.js';
+
+function asyncRoute(handler) {
+  return (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
+export function createApiRouter({ pool, mqtt }) {
+  const router = Router();
+  const health = createHealthController({ pool, mqtt });
+  const nodes = createNodesController({ pool });
+
+  router.get('/health', asyncRoute((req, res) => health.getHealthStatus(req, res)));
+  router.get('/nodes', asyncRoute((req, res) => nodes.list(req, res)));
+  router.get('/nodes/:id', asyncRoute((req, res) => nodes.getOne(req, res)));
+  router.get('/nodes/:id/latest', asyncRoute((req, res) => nodes.latest(req, res)));
+  router.get('/nodes/:id/measurements', asyncRoute((req, res) => nodes.measurements(req, res)));
+
+  return router;
+}
