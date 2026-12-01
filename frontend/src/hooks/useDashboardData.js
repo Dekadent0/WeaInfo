@@ -1,77 +1,110 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getLatest, getMeasurements } from '../services/api.js';
 
 const REFRESH_MS = 5000;
 const CHART_LIMIT = 50;
 
-export function useDashboardData(nodeId) {
-  const [activeNodeId, setActiveNodeId] = useState(nodeId);
-  const [measurement, setMeasurement] = useState(null);
-  const [series, setSeries] = useState([]);
-  const [loading, setLoading] = useState(Boolean(nodeId));
-  const [error, setError] = useState(null);
-  const [refreshError, setRefreshError] = useState(null);
-  const [stale, setStale] = useState(false);
+function emptyReading(loading) {
+  return {
+    measurement: null,
+    series: [],
+    loading,
+    error: null,
+    refreshError: null,
+    stale: false,
+    loaded: false,
+  };
+}
+
+export function useStationDashboard(nodes) {
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const nodeKey = nodes.map((node) => node.id).join('\n');
+  const [readings, setReadings] = useState({});
   const [now, setNow] = useState(() => Date.now());
 
-  if (nodeId !== activeNodeId) {
-    setActiveNodeId(nodeId);
-    setMeasurement(null);
-    setSeries([]);
-    setLoading(Boolean(nodeId));
-    setError(null);
-    setRefreshError(null);
-    setStale(false);
-  }
-
   useEffect(() => {
-    if (!nodeId) return undefined;
-
     const controller = new AbortController();
     let cancelled = false;
-    let inFlight = false;
-    let loaded = false;
+    const inFlight = new Set();
+    const activeIds = new Set(nodesRef.current.map((node) => node.id));
 
-    async function load() {
-      if (inFlight) return;
-      inFlight = true;
-      setNow(Date.now());
+    setReadings((current) => {
+      const next = {};
+      for (const node of nodesRef.current) {
+        const previous = current[node.id];
+        next[node.id] = previous
+          ? { ...previous, loading: previous.loaded ? false : true }
+          : emptyReading(true);
+      }
+      return next;
+    });
+
+    async function loadNode(node) {
+      if (!activeIds.has(node.id) || inFlight.has(node.id)) return;
+      inFlight.add(node.id);
       try {
         const [latest, history] = await Promise.all([
-          getLatest(nodeId, { signal: controller.signal }),
-          getMeasurements(nodeId, { limit: CHART_LIMIT, signal: controller.signal }),
+          getLatest(node.id, { signal: controller.signal }),
+          getMeasurements(node.id, { limit: CHART_LIMIT, signal: controller.signal }),
         ]);
         if (cancelled) return;
-        loaded = true;
-        setMeasurement(latest);
-        setSeries(history.measurements);
-        setStale(false);
-        setError(null);
-        setRefreshError(null);
-        setLoading(false);
+        setReadings((current) => ({
+          ...current,
+          [node.id]: {
+            measurement: latest,
+            series: history.measurements,
+            loading: false,
+            error: null,
+            refreshError: null,
+            stale: false,
+            loaded: true,
+          },
+        }));
       } catch (err) {
         if (cancelled || err.name === 'AbortError') return;
-        if (loaded) {
-          setStale(true);
-          setRefreshError(err.message);
-          setLoading(false);
-        } else {
-          setError(err.message);
-          setLoading(false);
-        }
+        setReadings((current) => {
+          const previous = current[node.id];
+          if (previous?.loaded) {
+            return {
+              ...current,
+              [node.id]: {
+                ...previous,
+                loading: false,
+                error: null,
+                stale: true,
+                refreshError: err.message,
+              },
+            };
+          }
+          return {
+            ...current,
+            [node.id]: {
+              ...emptyReading(false),
+              error: err.message,
+            },
+          };
+        });
       } finally {
-        inFlight = false;
+        inFlight.delete(node.id);
       }
     }
 
-    load();
-    const timer = setInterval(load, REFRESH_MS);
+    function loadAll() {
+      setNow(Date.now());
+      for (const node of nodesRef.current) {
+        loadNode(node);
+      }
+    }
+
+    loadAll();
+    const timer = setInterval(loadAll, REFRESH_MS);
     return () => {
       cancelled = true;
       controller.abort();
       clearInterval(timer);
     };
-  }, [nodeId]);
+  }, [nodeKey]);
 
-  return { measurement, series, loading, error, refreshError, stale, now };
+  return { readings, now };
 }

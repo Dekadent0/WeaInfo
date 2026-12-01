@@ -21,8 +21,7 @@ p {
 }
 
 button,
-.button-link,
-select {
+.button-link {
   font: inherit;
   color: inherit;
 }
@@ -49,8 +48,7 @@ button:disabled {
 }
 
 button:focus-visible,
-.button-link:focus-visible,
-select:focus-visible {
+.button-link:focus-visible {
   outline: 2px solid #24574a;
   outline-offset: 2px;
 }
@@ -86,32 +84,27 @@ main {
   gap: 1rem;
 }
 
-.selector {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  max-width: 28rem;
-  font-weight: 600;
-}
-
-select {
-  font-weight: 400;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid #ddd9d2;
-  border-radius: 6px;
-  background: #fff;
-}
-
-.node-summary {
+.node-sections {
   display: grid;
-  gap: 0.45rem;
+}
+
+.node-section {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+
+.node-section + .node-section {
+  margin-top: 1.5rem;
+  border-top: 1px solid #e4e1db;
+  padding-top: 1.5rem;
 }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.9rem;
-  margin-top: 0.6rem;
+  margin-top: 0.45rem;
 }
 
 .card {
@@ -140,11 +133,27 @@ select {
 }
 
 .chart-wrap {
-  height: 300px;
+  height: 340px;
   background: #fff;
   border: 1px solid #ddd9d2;
   border-radius: 8px;
   padding: 0.4rem 0.4rem 0.2rem;
+}
+
+.chart-tooltip {
+  background: #fff;
+  border: 1px solid #ddd9d2;
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.92rem;
+}
+
+.chart-tooltip p + p {
+  margin-top: 0.12rem;
+}
+
+.chart-tooltip-name {
+  font-weight: 600;
 }
 
 .status-online {
@@ -221,6 +230,12 @@ select {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   margin-bottom: 0.3rem;
+}
+
+@media (max-width: 860px) {
+  .cards {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
 }
 
 @media (max-width: 720px) {

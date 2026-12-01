@@ -1,82 +1,67 @@
-import { useEffect, useState } from 'react';
-import MeasurementCards from '../components/MeasurementCards.jsx';
-import NodeSelector from '../components/NodeSelector.jsx';
+import { useEffect } from 'react';
+import NodeSection from '../components/NodeSection.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import TemperatureChart from '../components/TemperatureChart.jsx';
-import { useDashboardData } from '../hooks/useDashboardData.js';
+import { useStationDashboard } from '../hooks/useDashboardData.js';
 import { useNodes } from '../hooks/useNodes.js';
-import { formatReceivedAt, isNodeOnline } from '../services/format.js';
+import { nodeLineColor, orderNodesForDashboard } from '../services/nodeLayout.js';
 
 export default function DashboardPage() {
-  const { nodes, loading: nodesLoading, error: nodesError } = useNodes();
-  const [selectedId, setSelectedId] = useState('');
-  const activeId = selectedId && nodes.some((node) => node.id === selectedId)
-    ? selectedId
-    : (nodes[0]?.id ?? '');
-  const selected = nodes.find((node) => node.id === activeId) ?? null;
-  const dashboard = useDashboardData(activeId);
+  const { nodes, loading, error } = useNodes();
+  const orderedNodes = orderNodesForDashboard(nodes);
+  const { readings, now } = useStationDashboard(orderedNodes);
 
   useEffect(() => {
-    document.title = 'Weather IoT';
+    document.title = 'WeaInfo';
   }, []);
 
-  let content;
-  if (nodesLoading) {
-    content = <p>Loading nodes…</p>;
-  } else if (nodesError) {
-    content = <p className="banner banner-error">{nodesError}</p>;
-  } else if (!selected) {
-    content = <p>No sensor nodes are registered.</p>;
-  } else {
-    const online = isNodeOnline(dashboard.measurement?.receivedAt, dashboard.now);
-    content = (
-      <>
-        <NodeSelector nodes={nodes} value={activeId} onChange={setSelectedId} />
-        <section className="node-summary">
-          <h2>{selected.name}</h2>
-          <p>{selected.deviceType}</p>
-          {dashboard.loading ? <p>Loading measurements…</p> : null}
-          {dashboard.error ? <p className="banner banner-error">{dashboard.error}</p> : null}
-          {!dashboard.loading && !dashboard.error ? (
-            <>
-              <p>
-                Status:{' '}
-                <span className={online ? 'status-online' : 'status-offline'}>
-                  {online ? 'Online' : 'Offline'}
-                </span>
-                {dashboard.stale ? <span className="stale-label">Stale</span> : null}
-              </p>
-              <p>
-                Latest reading:{' '}
-                {dashboard.measurement
-                  ? formatReceivedAt(dashboard.measurement.receivedAt)
-                  : 'No data'}
-              </p>
-              {dashboard.stale ? (
-                <p className="banner" role="status">
-                  The latest refresh failed. These readings may be out of date.
-                  {dashboard.refreshError ? ` ${dashboard.refreshError}` : ''}
-                </p>
-              ) : null}
-              <MeasurementCards measurement={dashboard.measurement} />
-              <div className="chart-section">
-                <h2>Recent temperature</h2>
-                <TemperatureChart measurements={dashboard.series} />
-              </div>
-            </>
-          ) : null}
-        </section>
-      </>
-    );
-  }
+  const chartSeries = orderedNodes.map((node, index) => ({
+    id: node.id,
+    name: node.name,
+    color: nodeLineColor(index),
+    measurements: readings[node.id]?.series ?? [],
+  }));
+  const chartHasPoints = chartSeries.some((entry) => entry.measurements.length > 0);
+  const chartPending = orderedNodes.some((node) => {
+    const reading = readings[node.id];
+    return !reading || reading.loading;
+  });
 
   return (
     <div className="page">
       <PageHeader
-        title="Weather IoT"
+        title="WeaInfo"
         action={{ to: '/history', label: 'Reading history' }}
       />
-      <main>{content}</main>
+      <main>
+        {loading ? <p>Loading nodes…</p> : null}
+        {error ? <p className="banner banner-error">{error}</p> : null}
+        {!loading && !error && orderedNodes.length === 0 ? (
+          <p>No sensor nodes are registered.</p>
+        ) : null}
+        {orderedNodes.length > 0 ? (
+          <>
+            <div className="node-sections">
+              {orderedNodes.map((node) => (
+                <NodeSection
+                  key={node.id}
+                  node={node}
+                  reading={readings[node.id]}
+                  now={now}
+                />
+              ))}
+            </div>
+            <section className="chart-section">
+              <h2>Recent temperature</h2>
+              {chartPending && !chartHasPoints ? (
+                <p>Loading measurements…</p>
+              ) : (
+                <TemperatureChart series={chartSeries} />
+              )}
+            </section>
+          </>
+        ) : null}
+      </main>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-# Weather IoT
+# WeaInfo
 
 Local prototype for a distributed weather monitoring system. An ESP32-S3 central node and an nRF52840 sensor node publish measurements through MQTT. This application stores those measurements in PostgreSQL and shows the current reading and the full history in a web browser.
 
@@ -359,14 +359,16 @@ An unknown URL returns `404`. Database connection failures on the data endpoints
 
 `/` is the operating view.
 
-- The header title is **Weather IoT**. **Reading history** opens `/history`.
-- The node selector is filled from `GET /api/nodes`. The seeded labels are Central node (ESP32-S3) and Sensor node 01 (nRF52840).
-- The selected node's latest sample is shown in four cards: temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
+- The header title is **WeaInfo**. **Reading history** stays in the upper-right corner and opens `/history`.
+- Every node returned by `GET /api/nodes` is shown at the same time. The current order is Central node (ESP32-S3), then Sensor node 01 (nRF52840). Further nodes appear after those two.
+- Each node has its own section: name, device type, online/offline status, latest reception time, and four cards for temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
+- On a wide screen the four cards sit in one row. On a narrow screen they wrap.
 - Displayed numbers use two decimal places. The database values are unchanged.
-- The node name, device type, local reception time, and online/offline state are shown with the cards. A node is online when its latest sample was received within the previous 180 seconds.
+- A node is online when its latest sample was received within the previous 180 seconds.
 - A node that has never transmitted shows **No data**. The page does not invent readings.
-- The temperature chart uses the latest 50 samples, drawn from oldest to newest.
-- The page requests fresh data every five seconds. A failed refresh keeps the last result on screen and marks it **Stale**.
+- Loading, empty, stale, and error states are separate for each node. One node failing to refresh leaves the other nodes on screen.
+- The temperature chart draws one line per node that has readings, using that node's latest 50 samples and its own reception times. Samples are not filled in where a node did not report.
+- The page requests fresh data for every node every five seconds. A failed refresh keeps that node's last result and marks it **Stale**.
 
 ## Reading history
 

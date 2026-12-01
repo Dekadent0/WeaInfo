@@ -7,7 +7,7 @@ export default function HistoryPage() {
   const { nodes, loading, error } = useNodes();
 
   useEffect(() => {
-    document.title = 'Reading history · Weather IoT';
+    document.title = 'Reading history · WeaInfo';
   }, []);
 
   return (

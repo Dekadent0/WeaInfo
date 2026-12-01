@@ -7,7 +7,7 @@ function NotFoundPage() {
     <div className="page">
       <main>
         <h1>Page not found</h1>
-        <p>This address is not part of the weather monitor.</p>
+        <p>This address is not part of WeaInfo.</p>
         <Link className="button-link" to="/">Back to dashboard</Link>
       </main>
     </div>
