@@ -5,7 +5,7 @@
  */
 const DASHBOARD_NODE_ORDER = ['central-01', 'sensor-01'];
 
-const LINE_COLORS = ['#24574a', '#3d5a80', '#8a5a3a', '#6b4c7a', '#3f6f8a'];
+const LINE_COLORS = ['#087F6B', '#1769C2', '#8A5A3A', '#6B4C7A', '#3F6F8A'];
 
 export function orderNodesForDashboard(nodes) {
   const rank = new Map(DASHBOARD_NODE_ORDER.map((id, index) => [id, index]));

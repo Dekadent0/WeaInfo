@@ -290,6 +290,7 @@ curl.exe http://localhost:3000/api/nodes/central-01
 curl.exe http://localhost:3000/api/nodes/central-01/latest
 curl.exe "http://localhost:3000/api/nodes/central-01/measurements?limit=50"
 curl.exe "http://localhost:3000/api/nodes/sensor-01/measurements?limit=50&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z"
+curl.exe -o readings.csv "http://localhost:3000/api/measurements/export?nodes=sensor-01&nodes=central-01&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z"
 ```
 
 Health:
@@ -353,35 +354,100 @@ History:
 
 Rows are ordered by `receivedAt` descending, then `id` descending. The cursor carries both values, so rows that share a timestamp stay in a stable order. Invalid limits, timestamps, or cursors return `400`.
 
+### CSV export
+
+`GET /api/measurements/export` streams every stored measurement that matches the query. It does not use the history page size, so a file can contain more than 500 rows. The response is read-only and does not change stored measurements.
+
+| Query | Behavior |
+|---|---|
+| `nodes` | One or more registered node ids. Repeat the parameter (`nodes=sensor-01&nodes=central-01`) or send a comma-separated list. At least one id is required. |
+| `from` | Optional inclusive ISO-8601 lower bound on the server reception time. |
+| `to` | Optional inclusive ISO-8601 upper bound on the server reception time. |
+
+Unknown or malformed node ids, and a `from` later than `to`, return `400` with a JSON error. A valid query that matches nothing returns `404` with a JSON error and no file. Database connection failures return `503`.
+
+A successful response uses `Content-Type: text/csv; charset=utf-8` and `Content-Disposition: attachment`. The filename includes the selected node ids and the UTC range, for example `weainfo-sensor-01-20261129T000000Z-20261129T235959Z.csv`. With no time bounds the range portion is `all-times`.
+
+The file is UTF-8, comma-separated, and has this header:
+
+```text
+timestamp,node_id,temperature,humidity,pressure,battery_mv
+2026-12-11T18:00:00.123456Z,sensor-01,20.48,49.62,1015.08,4170
+```
+
+- `timestamp` is the server reception time in UTC, with the microseconds stored in PostgreSQL. It is not the moment the sensor acquired the sample. The devices do not send an acquisition time.
+- `node_id` is the device identifier, such as `sensor-01`.
+- `temperature` is degrees Celsius, `humidity` is relative humidity percent, `pressure` is hPa, and `battery_mv` is integer millivolts. Units are not written inside the cells.
+- Values are the stored numbers, with a decimal point. They are not averaged, interpolated, or rounded by the export.
+- Rows are sorted from oldest to newest by reception time, then by measurement id.
+- Fields that contain a comma, quote, or line break are quoted. A quote inside a field is doubled.
+
+An export includes historical rows for a node that is currently offline. Online status is not part of the query.
+
 An unknown URL returns `404`. Database connection failures on the data endpoints return `503`.
+
+## Interface
+
+The browser UI is a light environmental-monitoring layout shared by every page: header, left navigation, main content, and footer. Dashboard and Reading history are the working pages. Nodes, Settings, and About open a short notice that the section is not available yet. The header notification, help, and account controls are placeholders and do not sign anyone in.
+
+On a narrow screen the sidebar collapses behind a menu button. The footer shows the WeaInfo name, the version from `frontend/package.json`, and placeholder links. It does not show system status.
+
+Icons come from `lucide-react`. The rest of the interface is React, Vite, Recharts, and plain CSS.
+
+## Date and time
+
+Every user-facing timestamp uses the same explicit format. It does not follow the operating-system locale.
+
+| Kind | Format | Example |
+|---|---|---|
+| Date | `DD.MM.YYYY` | `10.12.2026` |
+| Time | `HH:mm:ss`, 24-hour | `20:12:28` |
+| Date and time | `DD.MM.YYYY HH:mm:ss` | `10.12.2026 20:12:28` |
+
+The formatter is `Intl.DateTimeFormat` with locale `en-GB`, `hourCycle: 'h23'`, and `hour12: false`. The displayed separators are always a dot for the date and a colon for the time, so a browser set to month/day/year still shows day, month, year. The interface language stays English.
+
+The From and To fields are text inputs plus a calendar. The week starts on Monday. Hours run from 00 to 23, and minutes and seconds run from 00 to 59. A value can be typed as `DD.MM.YYYY HH:mm:ss`.
+
+Timestamps are stored and returned by the API in UTC. The page shows them in the browser's local timezone. A selected From or To value is a local wall-clock time. The page converts it once, with `Date`, to an ISO-8601 UTC timestamp before the request. The same local range therefore selects the same measurements after the visual format change. CSV timestamps stay in UTC and are not reformatted.
+
+Example with a UTC+02:00 offset:
+
+- On screen: `10.12.2026 20:12:28`
+- API query and CSV cell for that instant: `2026-12-10T18:12:28.000Z`
+
+A start later than the end is rejected. A local time that does not exist, such as a daylight-saving gap, is rejected. Empty From and To fields mean the range is unbounded.
 
 ## Dashboard
 
-`/` is the operating view.
+`/` is the operating view, titled **Environmental Monitoring**.
 
-- The header title is **WeaInfo**. **Reading history** stays in the upper-right corner and opens `/history`.
 - Every node returned by `GET /api/nodes` is shown at the same time. The current order is Central node (ESP32-S3), then Sensor node 01 (nRF52840). Further nodes appear after those two.
-- Each node has its own section: name, device type, online/offline status, latest reception time, and four cards for temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
-- On a wide screen the four cards sit in one row. On a narrow screen they wrap.
+- Each node card shows the name, device type, an online or offline badge with an icon and a word, the latest reception time, and tiles for temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
+- On a wide screen the two node cards sit side by side, and the four measurement tiles sit in one row. On a narrow screen the cards and tiles wrap.
 - Displayed numbers use two decimal places. The database values are unchanged.
 - A node is online when its latest sample was received within the previous 180 seconds.
 - A node that has never transmitted shows **No data**. The page does not invent readings.
 - Loading, empty, stale, and error states are separate for each node. One node failing to refresh leaves the other nodes on screen.
-- The temperature chart draws one line per node that has readings, using that node's latest 50 samples and its own reception times. Samples are not filled in where a node did not report.
+- The temperature chart draws one line per node that has readings, using that node's latest 50 samples and its own reception times. The horizontal axis uses 24-hour time. Tooltips use the full local date and time. Samples are not filled in where a node did not report. The Central node line is `#087F6B` and the Sensor node 01 line is `#1769C2`.
+- Humidity and Pressure appear as chart tabs and are marked unavailable. Only temperature is plotted.
 - The page requests fresh data for every node every five seconds. A failed refresh keeps that node's last result and marks it **Stale**.
 
 ## Reading history
 
-`/history` is the debugging view.
+`/history` lists stored readings and exports them.
 
-- **Back to dashboard** returns to `/`.
-- Each node from the API gets its own column. On a wide screen the columns sit side by side at equal width. On a narrow screen they stack.
-- A column lists only that node's measurements, newest first. Each entry shows the local date and time as `DD.MM.YYYY HH:mm:ss`, plus temperature, humidity, pressure, and battery voltage.
-- Timestamps are stored in UTC and rendered in the browser's timezone.
-- The first load fetches the latest 50 rows. **Load older readings** fetches the next older page for that column only. Repeating it walks the full history.
-- Every five seconds the page fetches the latest page again and merges rows by database id. Older pages already on screen stay there, and the same row is not listed twice.
-- If the list is scrolled away from the top, incoming rows are inserted above the viewport and the scroll position stays on the readings being inspected.
-- Loading, empty, and error states are separate for each column.
+- **Filter readings** contains From, To, a node selector, **Export CSV**, **Apply filters**, and **Reset**. Every registered node starts selected.
+- **Apply filters** limits the tables to that local time range and those nodes. **Reset** clears the range, selects every node again, and restores the unfiltered history.
+- The page checks that the start is not later than the end before it applies a filter or starts an export. Empty date fields mean no time bound.
+- Each node in the applied selection gets its own card. On a wide screen the cards sit side by side. On a narrow screen they stack.
+- A card shows that node's measurements in a table, newest first: timestamp, temperature, humidity, pressure, and battery. The timestamp is the local `DD.MM.YYYY HH:mm:ss`. The table header stays visible while the body scrolls.
+- The card states how many readings are loaded. It does not invent a total count.
+- The first load fetches the latest 50 rows for the applied range. Changing the applied range starts pagination over. **Load older readings** fetches the next older page for that card only, still inside the applied range.
+- Every five seconds the page fetches the latest page again, using the applied range, and merges rows by database id. Older pages already on screen stay there, and the same row is not listed twice.
+- If the table is scrolled away from the top, incoming rows are inserted above the viewport and the scroll position stays on the readings being inspected.
+- Loading, empty, and error states are separate for each card. The online badge uses the node's latest reception time and the 180-second threshold.
+- **Export CSV** is the primary action. It downloads every stored measurement matching the current From, To, and Nodes controls, including readings that are not loaded in the tables. If those controls have changed since the last **Apply filters**, the page says so. The button stays disabled and shows **Exporting…** until the file is ready. An empty match, a rejected range, a server error, or a network failure is shown on the page and does not save a partial file.
+- The CSV timestamp is the server reception time in UTC. The filter card states that this is not the sensor's acquisition time. The columns remain `timestamp,node_id,temperature,humidity,pressure,battery_mv`.
 
 ## Common troubleshooting
 
@@ -414,4 +480,4 @@ Delete the test rows with the SQL in the MQTT Explorer section before the experi
 
 ## Later work
 
-This prototype is the storage and display base for later thesis work. Adaptive sampling, adaptive transmission intervals, extra sensors, battery percentage, sequence numbers, gateway buffering, device timestamps, CSV export, energy experiments, and live browser updates are not part of this version.
+This prototype is the storage and display base for later thesis work. Adaptive sampling, adaptive transmission intervals, extra sensors, battery percentage, sequence numbers, gateway buffering, device timestamps, energy experiments, and live browser updates are not part of this version. CSV export of the stored reception-time measurements is available from the reading history page and from `GET /api/measurements/export`.

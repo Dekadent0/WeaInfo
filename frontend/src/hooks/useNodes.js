@@ -9,24 +9,29 @@ export function useNodes() {
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    let loaded = false;
 
-    getNodes({ signal: controller.signal })
-      .then((data) => {
+    async function load() {
+      try {
+        const data = await getNodes({ signal: controller.signal });
         if (cancelled) return;
         setNodes(data.nodes);
         setError(null);
-      })
-      .catch((err) => {
+        loaded = true;
+      } catch (err) {
         if (cancelled || err.name === 'AbortError') return;
-        setError(err.message);
-      })
-      .finally(() => {
+        if (!loaded) setError(err.message);
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    }
 
+    load();
+    const timer = setInterval(load, 5000);
     return () => {
       cancelled = true;
       controller.abort();
+      clearInterval(timer);
     };
   }, []);
 

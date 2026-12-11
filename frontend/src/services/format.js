@@ -1,5 +1,66 @@
 export const ONLINE_THRESHOLD_MS = 180 * 1000;
 
+/**
+ * Explicit European presentation. Separators are fixed here so the result does
+ * not follow the operating-system locale. hourCycle h23 is 00–23.
+ */
+export const DATE_TIME_FORMAT = {
+  locale: 'en-GB',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  hour12: false,
+};
+
+const dateTimeFormatter = new Intl.DateTimeFormat(DATE_TIME_FORMAT.locale, {
+  day: DATE_TIME_FORMAT.day,
+  month: DATE_TIME_FORMAT.month,
+  year: DATE_TIME_FORMAT.year,
+  hour: DATE_TIME_FORMAT.hour,
+  minute: DATE_TIME_FORMAT.minute,
+  second: DATE_TIME_FORMAT.second,
+  hourCycle: DATE_TIME_FORMAT.hourCycle,
+  hour12: DATE_TIME_FORMAT.hour12,
+});
+
+const timeFormatter = new Intl.DateTimeFormat(DATE_TIME_FORMAT.locale, {
+  hour: DATE_TIME_FORMAT.hour,
+  minute: DATE_TIME_FORMAT.minute,
+  second: DATE_TIME_FORMAT.second,
+  hourCycle: DATE_TIME_FORMAT.hourCycle,
+  hour12: DATE_TIME_FORMAT.hour12,
+});
+
+function partMap(formatter, date) {
+  const map = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type !== 'literal') map[part.type] = part.value;
+  }
+  return map;
+}
+
+function padHour(value) {
+  return String(value).padStart(2, '0');
+}
+
+export function formatDate(date) {
+  const part = partMap(dateTimeFormatter, date);
+  return `${part.day}.${part.month}.${part.year}`;
+}
+
+export function formatTime(date) {
+  const part = partMap(timeFormatter, date);
+  return `${padHour(part.hour)}:${part.minute}:${part.second}`;
+}
+
+export function formatDateTime(date) {
+  return `${formatDate(date)} ${formatTime(date)}`;
+}
+
 export function formatNumber(value) {
   return Number(value).toFixed(2);
 }
@@ -12,15 +73,13 @@ export function formatReceivedAt(iso) {
   if (!iso) return 'No data';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return 'No data';
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return formatDateTime(date);
 }
 
-export function formatAxisTime(iso) {
-  const date = new Date(iso);
+export function formatAxisTime(value) {
+  const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return formatTime(date);
 }
 
 export function isNodeOnline(receivedAt, now = Date.now()) {

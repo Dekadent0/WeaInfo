@@ -1,3 +1,4 @@
+import { Droplets, Gauge, LineChart as LineChartIcon, Thermometer } from 'lucide-react';
 import {
   CartesianGrid,
   Legend,
@@ -9,6 +10,12 @@ import {
   YAxis,
 } from 'recharts';
 import { formatAxisTime, formatNumber, formatReceivedAt } from '../services/format.js';
+
+const CHART_MODES = [
+  { id: 'temperature', label: 'Temperature', icon: Thermometer, available: true },
+  { id: 'humidity', label: 'Humidity', icon: Droplets, available: false },
+  { id: 'pressure', label: 'Pressure', icon: Gauge, available: false },
+];
 
 function compareAscending(a, b) {
   if (a.time !== b.time) return a.time - b.time;
@@ -50,6 +57,7 @@ function ReadingTooltip({ active, payload }) {
 }
 
 export default function TemperatureChart({ series }) {
+  const mode = 'temperature';
   const plotted = series
     .map((entry) => ({
       ...entry,
@@ -57,60 +65,87 @@ export default function TemperatureChart({ series }) {
     }))
     .filter((entry) => entry.points.length > 0);
 
-  if (plotted.length === 0) {
-    return <p className="empty">No data</p>;
-  }
-
   const times = plotted.flatMap((entry) => entry.points.map((point) => point.time));
-  const earliest = Math.min(...times);
-  const latest = Math.max(...times);
+  const earliest = times.length ? Math.min(...times) : 0;
+  const latest = times.length ? Math.max(...times) : 0;
   const span = latest - earliest;
   const pad = span === 0 ? 60 * 1000 : span * 0.02;
 
   return (
-    <div className="chart-wrap">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart margin={{ top: 12, right: 16, bottom: 4, left: 0 }}>
-          <CartesianGrid stroke="#eceae6" vertical={false} />
-          <XAxis
-            dataKey="time"
-            type="number"
-            domain={[earliest - pad, latest + pad]}
-            scale="time"
-            tickFormatter={(value) => formatAxisTime(value)}
-            minTickGap={28}
-            tick={{ fill: '#5c6770', fontSize: 12 }}
-            tickLine={false}
-            axisLine={{ stroke: '#ddd9d2' }}
-          />
-          <YAxis
-            domain={['auto', 'auto']}
-            width={72}
-            tickFormatter={(value) => formatNumber(value)}
-            tick={{ fill: '#5c6770', fontSize: 12 }}
-            tickLine={false}
-            axisLine={false}
-            unit="°C"
-          />
-          <Tooltip content={<ReadingTooltip />} />
-          <Legend wrapperStyle={{ fontSize: 14, paddingTop: 8 }} />
-          {plotted.map((entry) => (
-            <Line
-              key={entry.id}
-              data={entry.points}
-              dataKey="temperature"
-              name={entry.name}
-              stroke={entry.color}
-              strokeWidth={2}
-              type="linear"
-              dot={entry.points.length < 12}
-              activeDot={{ r: 4 }}
-              connectNulls={false}
-              isAnimationActive={false}
-            />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <section className="surface-card chart-card" aria-labelledby="temperature-chart-title">
+      <div className="chart-heading">
+        <div>
+          <h2 id="temperature-chart-title">
+            <LineChartIcon size={18} aria-hidden="true" />
+            Recent Temperature
+          </h2>
+          <p>Temperature readings from each monitoring node.</p>
+        </div>
+        <div className="chart-tabs" role="tablist" aria-label="Chart measurement">
+          {CHART_MODES.map((entry) => {
+            const Icon = entry.icon;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={mode === entry.id}
+                disabled={!entry.available}
+                title={entry.available ? entry.label : `${entry.label} is not available yet`}
+              >
+                <Icon size={15} aria-hidden="true" />
+                {entry.label}
+                {entry.available ? null : <span className="sr-only">, not available</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {plotted.length === 0 ? <p className="empty">No data</p> : (
+        <div className="chart-wrap">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart margin={{ top: 12, right: 12, bottom: 4, left: 8 }}>
+              <CartesianGrid stroke="#E7EDF3" vertical={false} />
+              <XAxis
+                dataKey="time"
+                type="number"
+                domain={[earliest - pad, latest + pad]}
+                scale="time"
+                tickFormatter={(value) => formatAxisTime(value)}
+                minTickGap={32}
+                tick={{ fill: '#667085', fontSize: 12 }}
+                tickLine={false}
+                axisLine={{ stroke: '#DFE5EC' }}
+              />
+              <YAxis
+                domain={['auto', 'auto']}
+                width={78}
+                tickFormatter={(value) => `${formatNumber(value)} °C`}
+                tick={{ fill: '#667085', fontSize: 12 }}
+                tickLine={false}
+                axisLine={false}
+              />
+              <Tooltip content={<ReadingTooltip />} />
+              <Legend wrapperStyle={{ fontSize: 14, paddingTop: 8 }} />
+              {plotted.map((entry) => (
+                <Line
+                  key={entry.id}
+                  data={entry.points}
+                  dataKey="temperature"
+                  name={entry.name}
+                  stroke={entry.color}
+                  strokeWidth={2}
+                  type="linear"
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </section>
   );
 }

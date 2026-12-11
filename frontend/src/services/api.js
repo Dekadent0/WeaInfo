@@ -59,3 +59,62 @@ export function getMeasurements(nodeId, { limit = 50, cursor, from, to, signal }
   if (to) params.set('to', to);
   return request(`/nodes/${encodeURIComponent(nodeId)}/measurements?${params.toString()}`, { signal });
 }
+
+export function measurementExportPath({ nodeIds, from, to }) {
+  const params = new URLSearchParams();
+  for (const id of nodeIds) params.append('nodes', id);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return `/measurements/export?${params.toString()}`;
+}
+
+function filenameFromDisposition(header) {
+  const match = /filename="([^"]+)"/.exec(header || '');
+  return match?.[1] || 'weainfo-measurements.csv';
+}
+
+export async function downloadMeasurementCsv({ nodeIds, from, to }) {
+  let response;
+  try {
+    response = await fetch(`/api${measurementExportPath({ nodeIds, from, to })}`, {
+      headers: { Accept: 'text/csv, application/json' },
+      cache: 'no-store',
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    const error = new Error('Cannot reach the backend.');
+    error.cause = err;
+    throw error;
+  }
+
+  const contentType = response.headers.get('Content-Type') || '';
+  if (!response.ok || !contentType.includes('text/csv')) {
+    const text = await response.text();
+    let message = response.status >= 500
+      ? 'Cannot reach the backend.'
+      : 'The export failed.';
+    if (text) {
+      try {
+        const data = JSON.parse(text);
+        if (typeof data?.error === 'string' && data.error) message = data.error;
+      } catch {
+        if (response.status >= 500) message = 'Cannot reach the backend.';
+      }
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+
+  const blob = await response.blob();
+  const filename = filenameFromDisposition(response.headers.get('Content-Disposition'));
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  return { filename };
+}

@@ -10,9 +10,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test src/services/timeRange.test.js src/services/format.test.js src/services/calendar.test.js src/services/exportClient.test.js"
   },
   "dependencies": {
+    "lucide-react": "^1.90.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.1",

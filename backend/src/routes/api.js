@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createExportController } from '../controllers/exportController.js';
 import { createHealthController } from '../controllers/healthController.js';
 import { createNodesController } from '../controllers/nodesController.js';
 
@@ -12,8 +13,10 @@ export function createApiRouter({ pool, mqtt }) {
   const router = Router();
   const health = createHealthController({ pool, mqtt });
   const nodes = createNodesController({ pool });
+  const measurementExport = createExportController({ pool });
 
   router.get('/health', asyncRoute((req, res) => health.getHealthStatus(req, res)));
+  router.get('/measurements/export', asyncRoute((req, res) => measurementExport.exportMeasurements(req, res)));
   router.get('/nodes', asyncRoute((req, res) => nodes.list(req, res)));
   router.get('/nodes/:id', asyncRoute((req, res) => nodes.getOne(req, res)));
   router.get('/nodes/:id/latest', asyncRoute((req, res) => nodes.latest(req, res)));

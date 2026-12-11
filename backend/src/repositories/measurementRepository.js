@@ -91,3 +91,70 @@ export async function listMeasurements(pool, { nodeId, limit, from, to, cursor }
     hasMore,
   };
 }
+
+export const MEASUREMENT_EXPORT_BATCH_SIZE = 500;
+
+function exportFilterSql(nodeIds, from, to, cursor) {
+  const params = [nodeIds, from, to];
+  let keyset = '';
+  if (cursor) {
+    params.push(cursor.receivedAt, cursor.id);
+    keyset = 'AND (received_at > $4::timestamptz OR (received_at = $4::timestamptz AND id > $5::bigint))';
+  }
+  const sql = `
+    SELECT
+      to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at_text,
+      id::text AS id,
+      node_id,
+      temperature::text AS temperature,
+      humidity::text AS humidity,
+      pressure::text AS pressure,
+      battery_mv::text AS battery_mv
+    FROM measurements
+    WHERE node_id = ANY($1::varchar[])
+      AND ($2::timestamptz IS NULL OR received_at >= $2)
+      AND ($3::timestamptz IS NULL OR received_at <= $3)
+      ${keyset}
+    ORDER BY received_at ASC, id ASC
+    LIMIT ${MEASUREMENT_EXPORT_BATCH_SIZE}
+  `;
+  return { sql, params };
+}
+
+export async function countMeasurements(pool, { nodeIds, from, to }) {
+  const result = await pool.query(
+    `SELECT COUNT(*)::text AS count
+     FROM measurements
+     WHERE node_id = ANY($1::varchar[])
+       AND ($2::timestamptz IS NULL OR received_at >= $2)
+       AND ($3::timestamptz IS NULL OR received_at <= $3)`,
+    [nodeIds, from, to],
+  );
+  return Number(result.rows[0].count);
+}
+
+function mapExportRow(row) {
+  return {
+    timestamp: row.received_at_text,
+    id: row.id,
+    nodeId: row.node_id,
+    temperature: row.temperature,
+    humidity: row.humidity,
+    pressure: row.pressure,
+    batteryMv: row.battery_mv,
+  };
+}
+
+export async function forEachMeasurementBatch(pool, filter, onBatch) {
+  let cursor = null;
+  for (;;) {
+    const { sql, params } = exportFilterSql(filter.nodeIds, filter.from, filter.to, cursor);
+    const result = await pool.query(sql, params);
+    if (result.rows.length === 0) return;
+    const rows = result.rows.map(mapExportRow);
+    await onBatch(rows);
+    if (rows.length < MEASUREMENT_EXPORT_BATCH_SIZE) return;
+    const last = rows[rows.length - 1];
+    cursor = { receivedAt: last.timestamp, id: last.id };
+  }
+}

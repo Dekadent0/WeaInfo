@@ -28,7 +28,7 @@ function sameReadings(current, merged) {
   return true;
 }
 
-export function useMeasurementHistory(nodeId) {
+export function useMeasurementHistory(nodeId, { from = null, to = null } = {}) {
   const [readings, setReadings] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +55,8 @@ export function useMeasurementHistory(nodeId) {
       try {
         const page = await getMeasurements(nodeId, {
           limit: PAGE_SIZE,
+          from,
+          to,
           signal: controller.signal,
         });
         if (cancelled) return;
@@ -97,7 +99,7 @@ export function useMeasurementHistory(nodeId) {
       controller.abort();
       clearInterval(timer);
     };
-  }, [nodeId]);
+  }, [nodeId, from, to]);
 
   async function loadOlder() {
     if (!cursorRef.current || loadingOlderRef.current) return;
@@ -108,6 +110,8 @@ export function useMeasurementHistory(nodeId) {
       const page = await getMeasurements(nodeId, {
         limit: PAGE_SIZE,
         cursor: cursorRef.current,
+        from,
+        to,
       });
       if (!aliveRef.current) return;
       setReadings((current) => mergeReadings(current, page.measurements));
