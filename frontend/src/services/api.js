@@ -1,8 +1,13 @@
-async function request(path, { signal } = {}) {
+async function request(path, { signal, method = 'GET', body } = {}) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
-      headers: { Accept: 'application/json' },
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
       signal,
     });
@@ -45,6 +50,18 @@ async function request(path, { signal } = {}) {
 
 export function getNodes({ signal } = {}) {
   return request('/nodes', { signal });
+}
+
+export function getNode(nodeId, { signal } = {}) {
+  return request(`/nodes/${encodeURIComponent(nodeId)}`, { signal });
+}
+
+export function createNode(body) {
+  return request('/nodes', { method: 'POST', body });
+}
+
+export function updateNode(nodeId, body) {
+  return request(`/nodes/${encodeURIComponent(nodeId)}`, { method: 'PATCH', body });
 }
 
 export function getLatest(nodeId, { signal } = {}) {

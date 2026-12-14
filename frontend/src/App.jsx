@@ -2,6 +2,8 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
+import NodeDetailPage from './pages/NodeDetailPage.jsx';
+import NodesPage from './pages/NodesPage.jsx';
 import PlaceholderPage from './pages/PlaceholderPage.jsx';
 
 function NotFoundPage() {
@@ -23,7 +25,8 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/history" element={<HistoryPage />} />
-          <Route path="/nodes" element={<PlaceholderPage title="Nodes" />} />
+          <Route path="/nodes" element={<NodesPage />} />
+          <Route path="/nodes/:nodeId" element={<NodeDetailPage />} />
           <Route path="/settings" element={<PlaceholderPage title="Settings" />} />
           <Route path="/about" element={<PlaceholderPage title="About" />} />
           <Route path="*" element={<NotFoundPage />} />

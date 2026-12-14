@@ -88,3 +88,9 @@ export function isNodeOnline(receivedAt, now = Date.now()) {
   if (Number.isNaN(received)) return false;
   return now - received <= ONLINE_THRESHOLD_MS;
 }
+
+export function nodePresence({ enabled = true, lastSeen, now = Date.now() } = {}) {
+  if (enabled === false) return 'disabled';
+  if (!lastSeen) return 'nodata';
+  return isNodeOnline(lastSeen, now) ? 'online' : 'offline';
+}

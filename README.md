@@ -135,9 +135,11 @@ The migration creates:
 - `measurements`, linked to a node, with a server-side `received_at` timestamp
 - a composite index on `(node_id, received_at DESC, id DESC)`
 
+`002_node_enabled.sql` adds `sensor_nodes.enabled BOOLEAN NOT NULL DEFAULT TRUE`. Existing rows stay enabled. The migration does not change node identifiers or measurement rows.
+
 Running the migration again is safe. Applied files are recorded in `schema_migrations`, and the SQL uses `IF NOT EXISTS` and `ON CONFLICT DO NOTHING`. Existing measurements are left in place.
 
-Additional nodes can be inserted into `sensor_nodes` later. A node that is not in that table is rejected when it publishes.
+A node that is not in `sensor_nodes` is rejected when it publishes. Publishing a new identifier does not create a node. Register it from the Nodes page, or insert the row, before it can store measurements. A node with `enabled = false` is also rejected, and its older measurements stay in the table.
 
 ## How to start each component
 
@@ -287,6 +289,9 @@ In PowerShell, call `curl.exe` so the request is not intercepted by `Invoke-WebR
 curl.exe http://localhost:3000/api/health
 curl.exe http://localhost:3000/api/nodes
 curl.exe http://localhost:3000/api/nodes/central-01
+curl.exe -X POST http://localhost:3000/api/nodes -H "Content-Type: application/json" -d '{"nodeId":"sensor-02","name":"Bedroom","deviceType":"nRF52840"}'
+curl.exe -X PATCH http://localhost:3000/api/nodes/central-01 -H "Content-Type: application/json" -d '{"name":"Living room"}'
+curl.exe -X PATCH http://localhost:3000/api/nodes/sensor-02 -H "Content-Type: application/json" -d '{"enabled":false}'
 curl.exe http://localhost:3000/api/nodes/central-01/latest
 curl.exe "http://localhost:3000/api/nodes/central-01/measurements?limit=50"
 curl.exe "http://localhost:3000/api/nodes/sensor-01/measurements?limit=50&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z"
@@ -314,7 +319,8 @@ A node:
   "name": "Central node",
   "deviceType": "ESP32-S3",
   "lastSeen": "2026-11-29T03:28:00.000Z",
-  "createdAt": "2026-11-29T03:00:00.000Z"
+  "createdAt": "2026-11-29T03:00:00.000Z",
+  "enabled": true
 }
 ```
 
@@ -388,7 +394,7 @@ An unknown URL returns `404`. Database connection failures on the data endpoints
 
 ## Interface
 
-The browser UI is a light environmental-monitoring layout shared by every page: header, left navigation, main content, and footer. Dashboard and Reading history are the working pages. Nodes, Settings, and About open a short notice that the section is not available yet. The header notification, help, and account controls are placeholders and do not sign anyone in.
+The browser UI is a light environmental-monitoring layout shared by every page: header, left navigation, main content, and footer. Dashboard, Reading history, and Nodes are the working pages. Settings and About open a short notice that the section is not available yet. The header notification, help, and account controls are placeholders and do not sign anyone in. Node registration and renaming are local-development endpoints until authentication is added.
 
 On a narrow screen the sidebar collapses behind a menu button. The footer shows the WeaInfo name, the version from `frontend/package.json`, and placeholder links. It does not show system status.
 
@@ -422,11 +428,11 @@ A start later than the end is rejected. A local time that does not exist, such a
 `/` is the operating view, titled **Environmental Monitoring**.
 
 - Every node returned by `GET /api/nodes` is shown at the same time. The current order is Central node (ESP32-S3), then Sensor node 01 (nRF52840). Further nodes appear after those two.
-- Each node card shows the name, device type, an online or offline badge with an icon and a word, the latest reception time, and tiles for temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
+- Each node card shows the display name, device type, a status badge with an icon and a word, the latest reception time, and tiles for temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
 - On a wide screen the two node cards sit side by side, and the four measurement tiles sit in one row. On a narrow screen the cards and tiles wrap.
 - Displayed numbers use two decimal places. The database values are unchanged.
-- A node is online when its latest sample was received within the previous 180 seconds.
-- A node that has never transmitted shows **No data**. The page does not invent readings.
+- A node is **Online** when it is enabled and its latest sample was received within the previous 180 seconds. Otherwise an enabled node with a stored sample is **Offline**. A disabled node is **Disabled**. A node with no stored sample is **No data**.
+- A node that has never transmitted shows **No data** on the measurement tiles. The page does not invent readings.
 - Loading, empty, stale, and error states are separate for each node. One node failing to refresh leaves the other nodes on screen.
 - The temperature chart draws one line per node that has readings, using that node's latest 50 samples and its own reception times. The horizontal axis uses 24-hour time. Tooltips use the full local date and time. Samples are not filled in where a node did not report. The Central node line is `#087F6B` and the Sensor node 01 line is `#1769C2`.
 - Humidity and Pressure appear as chart tabs and are marked unavailable. Only temperature is plotted.
@@ -447,7 +453,40 @@ A start later than the end is rejected. A local time that does not exist, such a
 - If the table is scrolled away from the top, incoming rows are inserted above the viewport and the scroll position stays on the readings being inspected.
 - Loading, empty, and error states are separate for each card. The online badge uses the node's latest reception time and the 180-second threshold.
 - **Export CSV** is the primary action. It downloads every stored measurement matching the current From, To, and Nodes controls, including readings that are not loaded in the tables. If those controls have changed since the last **Apply filters**, the page says so. The button stays disabled and shows **Exporting…** until the file is ready. An empty match, a rejected range, a server error, or a network failure is shown on the page and does not save a partial file.
-- The CSV timestamp is the server reception time in UTC. The filter card states that this is not the sensor's acquisition time. The columns remain `timestamp,node_id,temperature,humidity,pressure,battery_mv`.
+- The CSV timestamp is the server reception time in UTC. The filter card states that this is not the sensor's acquisition time. The columns remain `timestamp,node_id,temperature,humidity,pressure,battery_mv`. Renaming a node does not change `node_id`.
+
+## Nodes
+
+`/nodes` lists every registered node. Each card shows the display name, permanent identifier, device type, status, and last measurement time. **Open** goes to `/nodes/:nodeId`. **Rename** changes only the display name. **Disable** stops new measurements from being stored and leaves existing rows in place. **Enable** accepts measurements again.
+
+**Add Node** opens a dialog. On `localhost` or HTTPS the dialog can scan a QR code with the device camera. The camera is released when a code is accepted, when **Stop camera** is used, when the dialog closes, or when the page is left. If the page is not a secure context, or the camera is denied, the same dialog still accepts the identifier, device type, and display name by hand.
+
+A registration QR code is JSON:
+
+```json
+{
+  "type": "weainfo-node",
+  "nodeId": "sensor-02",
+  "deviceType": "nRF52840"
+}
+```
+
+The code is an identifier, not a credential. After a valid scan, the dialog shows the identifier and device type and asks for a display name such as Living room, Bedroom, Outdoor sensor, Garage, or Central hub. Confirming it sends `POST /api/nodes`. A new node with no measurements shows **No data**.
+
+`/nodes/:nodeId` shows the same identity, status, last measurement, latest temperature, humidity, pressure, and battery, and the temperature chart for that node. The pencil next to the name opens rename. An empty name, or a name longer than 80 characters, is rejected. The permanent identifier, MQTT topics, and stored measurements stay unchanged.
+
+These requests are for local development. They are not authenticated yet.
+
+| Method | Path | Result |
+|---|---|---|
+| `GET` | `/api/nodes` | Every node, including disabled nodes |
+| `GET` | `/api/nodes/:id` | One node, or 404 |
+| `POST` | `/api/nodes` | Register `{ nodeId, name, deviceType }`. `201` with the node, `400` for invalid fields, `409` when the identifier already exists |
+| `PATCH` | `/api/nodes/:id` | `{ name }` and/or `{ enabled }`. The identifier is not changed |
+
+`nodeId` is 1–64 characters: a letter or digit, then letters, digits, `.`, `_`, or `-`. `deviceType` allows spaces and `+` as well. `name` is 1–80 characters after trimming, without control characters.
+
+To try registration without a second radio, open Nodes, choose **Add Node**, and enter `sensor-02`, `nRF52840`, and `Bedroom`. Publish one message to `weather/nodes/sensor-02/telemetry` with `"nodeId": "sensor-02"`. The node then leaves **No data** after the next refresh. Disable it and publish again: the backend log says the node is disabled, and the earlier row remains on the node page and in CSV export.
 
 ## Common troubleshooting
 
@@ -460,14 +499,14 @@ The password in `.env` does not match the PostgreSQL role. The database name mus
 **`database "weather_iot" does not exist`.**  
 Create the role and database with the SQL in the environment section, then run `npm run db:migrate`.
 
-**`relation "sensor_nodes" does not exist`.**  
-The backend is connected to the database, and the migration has not been applied. Run `npm run db:migrate`.
+**`relation "sensor_nodes" does not exist` or `column "enabled" does not exist`.**  
+The backend is connected to the database, and a migration has not been applied. Run `npm run db:migrate`. That adds `enabled` without deleting measurements.
 
 **`ECONNREFUSED` on port 5432 or 1883.**  
 PostgreSQL or Mosquitto is not running. Start that service, then start the backend again. An MQTT connection failure is logged and retried. The REST API keeps listening.
 
 **MQTT Explorer connects, but nothing is stored.**  
-Check the topic spelling, that `nodeId` matches the topic, and that retain is off. The backend log line `Rejected telemetry` includes the reason. Unknown devices need a row in `sensor_nodes` before their messages are accepted.
+Check the topic spelling, that `nodeId` matches the topic, and that retain is off. The backend log line `Rejected telemetry` includes the reason. Unknown devices need a row in `sensor_nodes` before their messages are accepted. A disabled node is rejected with `Node "…" is disabled` and its older rows stay stored.
 
 **The dashboard says it cannot reach the backend.**  
 Start the backend on port 3000, and open the UI through `npm run dev` or `npm run preview` so `/api` is proxied.

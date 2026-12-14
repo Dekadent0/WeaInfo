@@ -105,6 +105,17 @@ test('accepts humidity at the boundaries of 0 and 100', () => {
   assert.equal(saturated.value.humidity, 100);
 });
 
+test('rejects telemetry when the node is disabled', () => {
+  const result = validateTelemetry({
+    topic: 'weather/nodes/sensor-01/telemetry',
+    payload: sensorPayload,
+    knownNodeIds: KNOWN_NODE_IDS,
+    disabledNodeIds: ['sensor-01'],
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'Node "sensor-01" is disabled');
+});
+
 test('rejects an unknown node identifier', () => {
   const result = validate('weather/nodes/sensor-99/telemetry', {
     ...sensorPayload,

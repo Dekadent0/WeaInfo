@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { Info, Radio } from 'lucide-react';
 import { useMeasurementHistory } from '../hooks/useMeasurementHistory.js';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
-import { formatBatteryVolts, formatNumber, formatReceivedAt, isNodeOnline } from '../services/format.js';
+import { formatBatteryVolts, formatNumber, formatReceivedAt, nodePresence } from '../services/format.js';
 
 export default function NodeHistoryCard({ node, from = null, to = null, now }) {
   const {
@@ -17,8 +18,11 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
   } = useMeasurementHistory(node.id, { from, to });
   const listRef = useRef(null);
   const metricsRef = useRef(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const online = isNodeOnline(node.lastSeen, now);
+  const presence = nodePresence({
+    enabled: node.enabled !== false,
+    lastSeen: node.lastSeen,
+    now,
+  });
 
   function handleScroll() {
     const element = listRef.current;
@@ -66,24 +70,13 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
               <span>{node.deviceType}</span>
               <span aria-hidden="true">·</span>
               <span>Status:</span>
-              <NodeStatusBadge online={online} />
+              <NodeStatusBadge presence={presence} />
             </p>
           </div>
         </div>
-        <div className="details-menu">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={`${node.name} details`}
-            aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            <Info size={16} />
-          </button>
-          {detailsOpen ? (
-            <p className="header-popover" role="status">Additional node details are not available.</p>
-          ) : null}
-        </div>
+        <Link className="icon-button" to={`/nodes/${encodeURIComponent(node.id)}`} aria-label={`Open ${node.name}`}>
+          <Info size={16} />
+        </Link>
       </div>
 
       {refreshError ? (

@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Battery, Calendar, Droplets, Gauge, Info, Radio, Thermometer } from 'lucide-react';
 import MeasurementTile from './MeasurementTile.jsx';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
-import { formatBatteryVolts, formatNumber, formatReceivedAt, isNodeOnline } from '../services/format.js';
+import { formatBatteryVolts, formatNumber, formatReceivedAt, nodePresence } from '../services/format.js';
 
 export default function NodeCard({ node, reading, now }) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const status = reading ?? {
     measurement: null,
     loading: true,
@@ -14,7 +13,11 @@ export default function NodeCard({ node, reading, now }) {
     stale: false,
   };
   const measurement = status.measurement;
-  const online = isNodeOnline(measurement?.receivedAt, now);
+  const presence = nodePresence({
+    enabled: node.enabled !== false,
+    lastSeen: measurement?.receivedAt ?? node.lastSeen,
+    now,
+  });
   const tiles = [
     {
       icon: Thermometer,
@@ -49,25 +52,14 @@ export default function NodeCard({ node, reading, now }) {
               <span>{node.deviceType}</span>
               <span aria-hidden="true">·</span>
               <span>Status:</span>
-              <NodeStatusBadge online={online} />
+              <NodeStatusBadge presence={presence} />
               {status.stale ? <span className="stale-label">Stale</span> : null}
             </p>
           </div>
         </div>
-        <div className="details-menu">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={`${node.name} details`}
-            aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            <Info size={16} />
-          </button>
-          {detailsOpen ? (
-            <p className="header-popover" role="status">Additional node details are not available.</p>
-          ) : null}
-        </div>
+        <Link className="icon-button" to={`/nodes/${encodeURIComponent(node.id)}`} aria-label={`Open ${node.name}`}>
+          <Info size={16} />
+        </Link>
       </div>
 
       {status.loading ? <p>Loading measurements…</p> : null}

@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getNodes } from '../services/api.js';
 
+const refreshers = new Set();
+
+export function refreshRegisteredNodes() {
+  for (const refresh of refreshers) refresh();
+}
+
 export function useNodes() {
   const [nodes, setNodes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -27,9 +33,11 @@ export function useNodes() {
     }
 
     load();
+    refreshers.add(load);
     const timer = setInterval(load, 5000);
     return () => {
       cancelled = true;
+      refreshers.delete(load);
       controller.abort();
       clearInterval(timer);
     };

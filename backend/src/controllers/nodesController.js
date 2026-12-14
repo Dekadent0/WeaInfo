@@ -1,5 +1,10 @@
 import { sendDatabaseError } from './errors.js';
-import { getSensorNode, listSensorNodes } from '../services/nodeService.js';
+import {
+  getSensorNode,
+  listSensorNodes,
+  registerSensorNode,
+  updateSensorNode,
+} from '../services/nodeService.js';
 import {
   getLatestMeasurement,
   getMeasurementHistory,
@@ -41,6 +46,32 @@ export function createNodesController({ pool }) {
           return;
         }
         res.json(result.measurement);
+      } catch (err) {
+        sendDatabaseError(res, err);
+      }
+    },
+
+    async create(req, res) {
+      try {
+        const result = await registerSensorNode(pool, req.body);
+        if (!result.ok) {
+          res.status(result.status ?? 400).json({ error: result.error });
+          return;
+        }
+        res.status(201).json(result.node);
+      } catch (err) {
+        sendDatabaseError(res, err);
+      }
+    },
+
+    async update(req, res) {
+      try {
+        const result = await updateSensorNode(pool, req.params.id, req.body);
+        if (!result.ok) {
+          res.status(result.status ?? 400).json({ error: result.error });
+          return;
+        }
+        res.json(result.node);
       } catch (err) {
         sendDatabaseError(res, err);
       }

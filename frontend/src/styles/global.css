@@ -408,6 +408,16 @@ select:focus-visible {
   background: var(--offline-bg);
 }
 
+.status-badge.disabled {
+  color: #667085;
+  background: #eef2f6;
+}
+
+.status-badge.nodata {
+  color: #3f6f8a;
+  background: #eef5f8;
+}
+
 .stale-label {
   color: #92400e;
   font-size: 0.78rem;
@@ -762,6 +772,86 @@ td {
   .measure-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.page-heading-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.name-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.node-actions,
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.node-identity h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.node-identity h2 a:hover {
+  color: var(--accent);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(16, 24, 40, 0.38);
+}
+
+.dialog {
+  width: min(100%, 32rem);
+  max-height: min(90vh, 42rem);
+  overflow: auto;
+  padding: 1.1rem 1.15rem 1.2rem;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.dialog h2 {
+  font-size: 1.15rem;
+}
+
+.dialog-form {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.form-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.form-field input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  background: #fff;
+}
+
+#node-qr-reader {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #101828;
+}
+
+#node-qr-reader video {
+  width: 100%;
 }
 
 @media (max-width: 640px) {

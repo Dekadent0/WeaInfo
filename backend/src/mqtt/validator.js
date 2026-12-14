@@ -54,7 +54,7 @@ function readNumber(data, field, { integer = false } = {}) {
  * Extra JSON properties are ignored so later firmware fields can be added safely.
  * knownNodeIds comes from the database so new seeded nodes are accepted without a code change.
  */
-export function validateTelemetry({ topic, payload, knownNodeIds }) {
+export function validateTelemetry({ topic, payload, knownNodeIds, disabledNodeIds }) {
   const decoded = decodePayload(payload);
   if (!decoded.ok) return decoded;
 
@@ -94,6 +94,11 @@ export function validateTelemetry({ topic, payload, knownNodeIds }) {
     return reject(
       `Topic node identifier "${topicNodeId}" does not match payload nodeId "${data.nodeId}"`,
     );
+  }
+
+  const disabled = new Set(disabledNodeIds ?? []);
+  if (disabled.has(data.nodeId)) {
+    return reject(`Node "${data.nodeId}" is disabled`);
   }
 
   const known = new Set(knownNodeIds ?? []);
