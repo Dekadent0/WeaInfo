@@ -18,6 +18,8 @@ const PROTECTED = [
   ['PATCH', '/api/nodes/central-01'],
   ['GET', '/api/nodes/central-01/latest'],
   ['GET', '/api/nodes/central-01/measurements'],
+  ['GET', '/api/nodes/central-01/config'],
+  ['PATCH', '/api/nodes/central-01/config'],
   ['GET', '/api/measurements/export?nodes=central-01'],
 ];
 
@@ -169,6 +171,13 @@ test('allows only the configured owner and denies everyone else', async () => {
       body: {},
     });
     assert.equal(renamed.status, 400);
+
+    const config = await request(server, '/api/nodes/central-01/config', {
+      method: 'PATCH',
+      token: 'owner',
+      body: { samplingIntervalSec: 15, revision: 4 },
+    });
+    assert.equal(config.status, 400);
 
     const exported = await request(server, '/api/measurements/export?nodes=central-01', { token: 'owner' });
     assert.equal(exported.status, 400);

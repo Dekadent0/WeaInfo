@@ -21,6 +21,7 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
   const presence = nodePresence({
     enabled: node.enabled !== false,
     lastSeen: node.lastSeen,
+    appliedIntervalSec: node.appliedIntervalSec,
     now,
   });
 

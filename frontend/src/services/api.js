@@ -96,6 +96,17 @@ export function updateNode(nodeId, body) {
   return request(`/nodes/${encodeURIComponent(nodeId)}`, { method: 'PATCH', body });
 }
 
+export function getNodeConfig(nodeId, { signal } = {}) {
+  return request(`/nodes/${encodeURIComponent(nodeId)}/config`, { signal });
+}
+
+export function updateNodeConfig(nodeId, samplingIntervalSec) {
+  return request(`/nodes/${encodeURIComponent(nodeId)}/config`, {
+    method: 'PATCH',
+    body: { samplingIntervalSec },
+  });
+}
+
 export function getLatest(nodeId, { signal } = {}) {
   return request(`/nodes/${encodeURIComponent(nodeId)}/latest`, { signal });
 }

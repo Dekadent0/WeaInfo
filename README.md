@@ -467,7 +467,7 @@ A start later than the end is rejected. A local time that does not exist, such a
 - Each node card shows the display name, device type, a status badge with an icon and a word, the latest reception time, and tiles for temperature (°C), humidity (%RH), pressure (hPa), and battery voltage (V). Voltage is `batteryMv / 1000`. Battery percentage is not calculated.
 - On a wide screen the two node cards sit side by side, and the four measurement tiles sit in one row. On a narrow screen the cards and tiles wrap.
 - Displayed numbers use two decimal places. The database values are unchanged.
-- A node is **Online** when it is enabled and its latest sample was received within the previous 180 seconds. Otherwise an enabled node with a stored sample is **Offline**. A disabled node is **Disabled**. A node with no stored sample is **No data**.
+- A node is **Online** when it is enabled and its latest sample was received within `max(180, 3 × applied sampling interval)` seconds. Until the device has reported an applied interval, the threshold stays 180 seconds. Otherwise an enabled node with a stored sample is **Offline**. A disabled node is **Disabled**. A node with no stored sample is **No data**. The requested interval is not used for this check.
 - A node that has never transmitted shows **No data** on the measurement tiles. The page does not invent readings.
 - Loading, empty, stale, and error states are separate for each node. One node failing to refresh leaves the other nodes on screen.
 - The temperature chart draws one line per node that has readings, using that node's latest 50 samples and its own reception times. The horizontal axis uses 24-hour time. Tooltips use the full local date and time. Samples are not filled in where a node did not report. The Central node line is `#087F6B` and the Sensor node 01 line is `#1769C2`.
@@ -487,7 +487,7 @@ A start later than the end is rejected. A local time that does not exist, such a
 - The first load fetches the latest 50 rows for the applied range. Changing the applied range starts pagination over. **Load older readings** fetches the next older page for that card only, still inside the applied range.
 - Every five seconds the page fetches the latest page again, using the applied range, and merges rows by database id. Older pages already on screen stay there, and the same row is not listed twice.
 - If the table is scrolled away from the top, incoming rows are inserted above the viewport and the scroll position stays on the readings being inspected.
-- Loading, empty, and error states are separate for each card. The online badge uses the node's latest reception time and the 180-second threshold.
+- Loading, empty, and error states are separate for each card. The online badge uses the node's latest reception time and the same applied-interval threshold as the dashboard.
 - **Export CSV** is the primary action. It downloads every stored measurement matching the current From, To, and Nodes controls, including readings that are not loaded in the tables. If those controls have changed since the last **Apply filters**, the page says so. The button stays disabled and shows **Exporting…** until the file is ready. An empty match, a rejected range, a server error, or a network failure is shown on the page and does not save a partial file.
 - The CSV timestamp is the server reception time in UTC. The filter card states that this is not the sensor's acquisition time. The columns remain `timestamp,node_id,temperature,humidity,pressure,battery_mv`. Renaming a node does not change `node_id`.
 
@@ -509,7 +509,7 @@ A registration QR code is JSON:
 
 The code is an identifier, not a credential. After a valid scan, the dialog shows the identifier and device type and asks for a display name such as Living room, Bedroom, Outdoor sensor, Garage, or Central hub. Confirming it sends `POST /api/nodes`. A new node with no measurements shows **No data**.
 
-`/nodes/:nodeId` shows the same identity, status, last measurement, latest temperature, humidity, pressure, and battery, and the temperature chart for that node. The pencil next to the name opens rename. An empty name, or a name longer than 80 characters, is rejected. The permanent identifier, MQTT topics, and stored measurements stay unchanged.
+`/nodes/:nodeId` shows the same identity, status, last measurement, latest temperature, humidity, pressure, and battery, the sampling configuration, and the temperature chart for that node. The pencil next to the name opens rename. An empty name, or a name longer than 80 characters, is rejected. The permanent identifier, MQTT topics, and stored measurements stay unchanged.
 
 These requests require the owner access token described in Google sign-in.
 
@@ -524,6 +524,46 @@ These requests require the owner access token described in Google sign-in.
 
 To try registration without a second radio, open Nodes, choose **Add Node**, and enter `sensor-02`, `nRF52840`, and `Bedroom`. Publish one message to `weather/nodes/sensor-02/telemetry` with `"nodeId": "sensor-02"`. The node then leaves **No data** after the next refresh. Disable it and publish again: the backend log says the node is disabled, and the earlier row remains on the node page and in CSV export.
 
+## Sampling configuration
+
+`central-01` and `sensor-01` accept a fixed sampling interval. Other registered nodes do not. The node page shows the applied interval, presets from 5 seconds through 3600 seconds, and an estimate of measurements per hour and day. **Apply settings** asks the backend for a new interval. The page keeps polling and shows **Awaiting device confirmation** until the device reports that interval. The requested value is not shown as the applied value.
+
+The firmware topics are separate from telemetry:
+
+```text
+weather/nodes/{nodeId}/config/set
+weather/nodes/{nodeId}/config/state
+```
+
+A command is JSON, published at QoS 1 with retain:
+
+```json
+{ "samplingIntervalSec": 15, "revision": 3 }
+```
+
+The device reports the interval it actually applied, at QoS 0 with retain:
+
+```json
+{ "samplingIntervalSec": 15, "revision": 3, "status": "applied" }
+```
+
+The backend subscribes to `weather/nodes/+/config/state` and `weather/nodes/+/config/set`. Retained configuration messages are accepted. Retained telemetry is still ignored. A configuration message does not change `last_seen` and is not stored as a measurement.
+
+Intervals are integers from 5 to 3600 seconds. Revision 0 is valid only with 60 seconds. Later revisions are positive integers up to 2147483647 and must be newer than the applied revision. The server chooses the revision. The browser cannot send one. The database does not fill in 60 seconds for existing nodes, because a device may already be using another interval.
+
+`003_node_config.sql` adds `desired_interval_s`, `applied_interval_s`, `config_revision`, `applied_revision`, `config_updated_at`, `config_confirmed_at`, `config_publish_failed`, and `config_conflict` to `sensor_nodes`. Apply it with `npm run db:migrate` from the `backend` directory. Existing rows, enabled flags, and measurements stay in place.
+
+```text
+GET   /api/nodes/:id/config
+PATCH /api/nodes/:id/config
+```
+
+`PATCH` accepts `{ "samplingIntervalSec": 15 }` and returns the configuration view. Both routes use the same owner token as the other data routes. A disabled node, an unsupported node, or a node whose applied configuration has not been seen yet is rejected. The HTTP request returns after the command is published or the publish fails. It does not wait for the device. A failed publish keeps the desired interval so **Apply settings** can send the same revision again. The backend does not publish a default interval when it starts.
+
+On connect, retained state messages fill the applied interval and revision, including revisions that were already set with MQTT Explorer. A retained command with a higher revision stays pending. An older state message cannot replace a newer one. The same revision with a different interval is stored as a conflict.
+
+To test without the radios, publish a retained state for `sensor-01` and then call `PATCH`. The simulated tests in `backend/tests/config.test.js` cover that path.
+
 ## Common troubleshooting
 
 **The backend exits immediately and names missing variables.**  
@@ -535,8 +575,8 @@ The password in `.env` does not match the PostgreSQL role. The database name mus
 **`database "weather_iot" does not exist`.**  
 Create the role and database with the SQL in the environment section, then run `npm run db:migrate`.
 
-**`relation "sensor_nodes" does not exist` or `column "enabled" does not exist`.**  
-The backend is connected to the database, and a migration has not been applied. Run `npm run db:migrate`. That adds `enabled` without deleting measurements.
+**`relation "sensor_nodes" does not exist` or a missing `enabled` or configuration column.**  
+The backend is connected to the database, and a migration has not been applied. Run `npm run db:migrate`. That adds the missing columns without deleting measurements.
 
 **`ECONNREFUSED` on port 5432 or 1883.**  
 PostgreSQL or Mosquitto is not running. Start that service, then start the backend again. An MQTT connection failure is logged and retried. The REST API keeps listening.

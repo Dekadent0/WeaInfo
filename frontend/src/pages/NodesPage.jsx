@@ -63,6 +63,7 @@ export default function NodesPage() {
           const presence = nodePresence({
             enabled: node.enabled !== false,
             lastSeen: node.lastSeen,
+            appliedIntervalSec: node.appliedIntervalSec,
             now,
           });
           return (

@@ -1,6 +1,16 @@
 import mqtt from 'mqtt';
-import { handleTelemetryMessage } from './handler.js';
-import { isNewTelemetryPacket } from './validator.js';
+import { CONFIG_SET_TOPIC, CONFIG_STATE_TOPIC } from './configMessage.js';
+import { routeMqttMessage } from './router.js';
+
+function subscribeTo(client, topic, qos) {
+  client.subscribe(topic, { qos }, (err) => {
+    if (err) {
+      console.error(`MQTT subscribe failed for ${topic}: ${err.message}`);
+      return;
+    }
+    console.log(`Subscribed to ${topic} with QoS ${qos}`);
+  });
+}
 
 export function startMqtt({ env, pool }) {
   const client = mqtt.connect(env.mqttUrl, {
@@ -15,14 +25,10 @@ export function startMqtt({ env, pool }) {
 
   client.on('connect', () => {
     console.log(`Connected to MQTT broker at ${env.mqttUrl}`);
-    // QoS 1 is the maximum accepted on this subscription. Devices may still publish at QoS 0.
-    client.subscribe(env.mqttTopic, { qos: 1 }, (err) => {
-      if (err) {
-        console.error(`MQTT subscribe failed: ${err.message}`);
-        return;
-      }
-      console.log(`Subscribed to ${env.mqttTopic} with QoS 1`);
-    });
+    // Telemetry may arrive at QoS 0. Retained telemetry is ignored; retained configuration is kept.
+    subscribeTo(client, env.mqttTopic, 1);
+    subscribeTo(client, CONFIG_STATE_TOPIC, 0);
+    subscribeTo(client, CONFIG_SET_TOPIC, 1);
   });
 
   client.on('reconnect', () => {
@@ -42,12 +48,7 @@ export function startMqtt({ env, pool }) {
   });
 
   client.on('message', (topic, payload, packet) => {
-    if (!isNewTelemetryPacket(packet)) {
-      console.warn(`Ignoring retained telemetry on ${topic}`);
-      return;
-    }
-
-    handleTelemetryMessage(pool, { topic, payload }).catch((err) => {
+    routeMqttMessage(pool, { topic, payload, packet }).catch((err) => {
       console.error(`Failed to process message on ${topic}: ${err.message}`);
     });
   });
@@ -55,6 +56,18 @@ export function startMqtt({ env, pool }) {
   return {
     isConnected() {
       return client.connected === true;
+    },
+    publish(topic, payload, options) {
+      return new Promise((resolve, reject) => {
+        if (client.connected !== true) {
+          reject(new Error('MQTT broker is not connected'));
+          return;
+        }
+        client.publish(topic, payload, options, (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
     },
     stop() {
       return new Promise((resolve) => {

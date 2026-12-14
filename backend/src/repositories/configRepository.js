@@ -1,0 +1,95 @@
+const CONFIG_COLUMNS = `
+  id, enabled,
+  desired_interval_s, applied_interval_s,
+  config_revision, applied_revision,
+  config_updated_at, config_confirmed_at,
+  config_publish_failed, config_conflict
+`;
+
+export function mapConfigRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    enabled: row.enabled !== false,
+    desiredIntervalSec: row.desired_interval_s == null ? null : row.desired_interval_s,
+    appliedIntervalSec: row.applied_interval_s == null ? null : row.applied_interval_s,
+    desiredRevision: row.config_revision == null ? null : row.config_revision,
+    appliedRevision: row.applied_revision == null ? null : row.applied_revision,
+    updatedAt: row.config_updated_at ? new Date(row.config_updated_at).toISOString() : null,
+    confirmedAt: row.config_confirmed_at ? new Date(row.config_confirmed_at).toISOString() : null,
+    publishFailed: row.config_publish_failed === true,
+    conflict: row.config_conflict === true,
+  };
+}
+
+export async function getConfigRow(client, id) {
+  const result = await client.query(
+    `SELECT ${CONFIG_COLUMNS}
+     FROM sensor_nodes
+     WHERE id = $1`,
+    [id],
+  );
+  if (result.rowCount === 0) return null;
+  return mapConfigRow(result.rows[0]);
+}
+
+export async function lockConfigRow(client, id) {
+  const result = await client.query(
+    `SELECT ${CONFIG_COLUMNS}
+     FROM sensor_nodes
+     WHERE id = $1
+     FOR UPDATE`,
+    [id],
+  );
+  if (result.rowCount === 0) return null;
+  return mapConfigRow(result.rows[0]);
+}
+
+export async function saveDesiredConfig(client, { nodeId, intervalSec, revision, updatedAt }) {
+  const result = await client.query(
+    `UPDATE sensor_nodes
+     SET desired_interval_s = $2,
+         config_revision = $3,
+         config_updated_at = $4,
+         config_conflict = FALSE,
+         config_publish_failed = FALSE
+     WHERE id = $1
+     RETURNING ${CONFIG_COLUMNS}`,
+    [nodeId, intervalSec, revision, updatedAt],
+  );
+  return mapConfigRow(result.rows[0]);
+}
+
+export async function saveAppliedConfig(client, { nodeId, intervalSec, revision, confirmedAt, clearPublishFailure }) {
+  const result = await client.query(
+    `UPDATE sensor_nodes
+     SET applied_interval_s = $2,
+         applied_revision = $3,
+         config_confirmed_at = $4,
+         config_conflict = FALSE,
+         config_publish_failed = CASE WHEN $5 THEN FALSE ELSE config_publish_failed END
+     WHERE id = $1
+     RETURNING ${CONFIG_COLUMNS}`,
+    [nodeId, intervalSec, revision, confirmedAt, clearPublishFailure],
+  );
+  return mapConfigRow(result.rows[0]);
+}
+
+export async function markConfigConflict(client, nodeId) {
+  await client.query(
+    `UPDATE sensor_nodes
+     SET config_conflict = TRUE
+     WHERE id = $1`,
+    [nodeId],
+  );
+}
+
+export async function setPublishFailed(client, nodeId, revision, failed) {
+  const result = await client.query(
+    `UPDATE sensor_nodes
+     SET config_publish_failed = $3
+     WHERE id = $1 AND config_revision = $2`,
+    [nodeId, revision, failed],
+  );
+  return result.rowCount > 0;
+}

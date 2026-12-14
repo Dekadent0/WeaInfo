@@ -1,4 +1,4 @@
-const NODE_COLUMNS = 'id, name, device_type, last_seen, created_at, enabled';
+const NODE_COLUMNS = 'id, name, device_type, last_seen, created_at, enabled, applied_interval_s';
 
 function mapNode(row) {
   return {
@@ -8,6 +8,7 @@ function mapNode(row) {
     lastSeen: row.last_seen ? new Date(row.last_seen).toISOString() : null,
     createdAt: new Date(row.created_at).toISOString(),
     enabled: row.enabled !== false,
+    appliedIntervalSec: Number.isInteger(row.applied_interval_s) ? row.applied_interval_s : null,
   };
 }
 

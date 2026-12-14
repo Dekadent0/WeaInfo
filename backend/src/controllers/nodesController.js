@@ -1,4 +1,6 @@
 import { sendDatabaseError } from './errors.js';
+import { getNodeConfig, requestSamplingInterval } from '../services/configService.js';
+import { parseSamplingRequest } from '../services/configRequest.js';
 import {
   getSensorNode,
   listSensorNodes,
@@ -10,7 +12,7 @@ import {
   getMeasurementHistory,
 } from '../services/measurementService.js';
 
-export function createNodesController({ pool }) {
+export function createNodesController({ pool, mqtt }) {
   return {
     async list(req, res) {
       try {
@@ -72,6 +74,37 @@ export function createNodesController({ pool }) {
           return;
         }
         res.json(result.node);
+      } catch (err) {
+        sendDatabaseError(res, err);
+      }
+    },
+
+    async getConfig(req, res) {
+      try {
+        const result = await getNodeConfig(pool, req.params.id);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        res.json(result.config);
+      } catch (err) {
+        sendDatabaseError(res, err);
+      }
+    },
+
+    async updateConfig(req, res) {
+      const parsed = parseSamplingRequest(req.body);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+      try {
+        const result = await requestSamplingInterval(pool, mqtt, req.params.id, parsed.intervalSec);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        res.json(result.config);
       } catch (err) {
         sendDatabaseError(res, err);
       }

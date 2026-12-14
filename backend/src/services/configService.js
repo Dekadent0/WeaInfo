@@ -1,0 +1,205 @@
+import { withTransaction } from '../config/db.js';
+import {
+  configCommandTopic,
+  isConfigurableNode,
+  MAX_REVISION,
+  validateConfigSet,
+  validateConfigState,
+} from '../mqtt/configMessage.js';
+import {
+  getConfigRow,
+  lockConfigRow,
+  markConfigConflict,
+  saveAppliedConfig,
+  saveDesiredConfig,
+  setPublishFailed,
+} from '../repositories/configRepository.js';
+
+const publishQueues = new Map();
+
+export function deriveConfigStatus(node) {
+  if (!node || !isConfigurableNode(node.id)) return 'unsupported';
+  if (node.conflict) return 'conflict';
+  if (node.appliedIntervalSec == null || node.appliedRevision == null) return 'unknown';
+  const pending = node.desiredRevision != null && node.desiredRevision > node.appliedRevision;
+  if (node.publishFailed && pending) return 'publish_failed';
+  if (pending) return 'pending';
+  return 'synchronized';
+}
+
+export function presentConfig(node) {
+  const supported = Boolean(node && isConfigurableNode(node.id));
+  return {
+    supported,
+    desiredIntervalSec: supported ? node.desiredIntervalSec : null,
+    appliedIntervalSec: supported ? node.appliedIntervalSec : null,
+    desiredRevision: supported ? node.desiredRevision : null,
+    appliedRevision: supported ? node.appliedRevision : null,
+    status: deriveConfigStatus(node),
+    updatedAt: supported ? node.updatedAt : null,
+    confirmedAt: supported ? node.confirmedAt : null,
+  };
+}
+
+function failure(status, error) {
+  return { ok: false, status, error };
+}
+
+function knownRevision(node) {
+  return Math.max(node.desiredRevision ?? 0, node.appliedRevision ?? 0);
+}
+
+function enqueuePublish(nodeId, work) {
+  const previous = publishQueues.get(nodeId) ?? Promise.resolve();
+  const run = previous.then(work, work);
+  const settled = run.then(() => {}, () => {});
+  publishQueues.set(nodeId, settled);
+  return run;
+}
+
+export async function getNodeConfig(pool, nodeId) {
+  const node = await getConfigRow(pool, nodeId);
+  if (!node) return failure(404, 'Node not found');
+  return { ok: true, config: presentConfig(node) };
+}
+
+export async function ingestConfigState(pool, { topic, payload, receivedAt = new Date() }) {
+  const parsed = validateConfigState({ topic, payload });
+  if (!parsed.ok) return parsed;
+  const { nodeId, intervalSec, revision } = parsed.value;
+  if (!isConfigurableNode(nodeId)) {
+    return { ok: false, reason: `Configuration is not supported for "${nodeId}"` };
+  }
+
+  return withTransaction(pool, async (client) => {
+    const node = await lockConfigRow(client, nodeId);
+    if (!node) return { ok: false, reason: `Unknown node identifier "${nodeId}"` };
+    if (node.appliedRevision != null && revision < node.appliedRevision) {
+      return { ok: true, ignored: 'older' };
+    }
+    if (node.appliedRevision === revision) {
+      if (node.appliedIntervalSec === intervalSec) return { ok: true, ignored: 'duplicate' };
+      await markConfigConflict(client, nodeId);
+      return { ok: true, conflict: true };
+    }
+    const clearPublishFailure = node.desiredRevision === revision && node.desiredIntervalSec === intervalSec;
+    const saved = await saveAppliedConfig(client, {
+      nodeId,
+      intervalSec,
+      revision,
+      confirmedAt: receivedAt,
+      clearPublishFailure,
+    });
+    return { ok: true, applied: true, config: presentConfig(saved) };
+  });
+}
+
+export async function ingestConfigSet(pool, { topic, payload, receivedAt = new Date() }) {
+  const parsed = validateConfigSet({ topic, payload });
+  if (!parsed.ok) return parsed;
+  const { nodeId, intervalSec, revision } = parsed.value;
+  if (!isConfigurableNode(nodeId)) {
+    return { ok: false, reason: `Configuration is not supported for "${nodeId}"` };
+  }
+
+  return withTransaction(pool, async (client) => {
+    const node = await lockConfigRow(client, nodeId);
+    if (!node) return { ok: false, reason: `Unknown node identifier "${nodeId}"` };
+    if (node.appliedRevision != null && revision < node.appliedRevision) {
+      return { ok: true, ignored: 'older' };
+    }
+    if (node.appliedRevision === revision) return { ok: true, ignored: 'already-applied' };
+    if (node.desiredRevision != null && revision < node.desiredRevision) {
+      return { ok: true, ignored: 'older-request' };
+    }
+    if (node.desiredRevision === revision) {
+      if (node.desiredIntervalSec === intervalSec) return { ok: true, ignored: 'duplicate' };
+      await markConfigConflict(client, nodeId);
+      return { ok: true, conflict: true };
+    }
+    const saved = await saveDesiredConfig(client, {
+      nodeId,
+      intervalSec,
+      revision,
+      updatedAt: receivedAt,
+    });
+    return { ok: true, stored: true, config: presentConfig(saved) };
+  });
+}
+
+export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, revision }) {
+  const current = await getConfigRow(pool, nodeId);
+  if (!current || current.desiredRevision !== revision || current.desiredIntervalSec !== intervalSec) {
+    return { skipped: true };
+  }
+  if (!mqtt?.isConnected?.()) {
+    await setPublishFailed(pool, nodeId, revision, true);
+    return { published: false };
+  }
+  try {
+    await mqtt.publish(
+      configCommandTopic(nodeId),
+      JSON.stringify({ samplingIntervalSec: intervalSec, revision }),
+      { qos: 1, retain: true },
+    );
+  } catch (err) {
+    await setPublishFailed(pool, nodeId, revision, true);
+    return { published: false, reason: err.message };
+  }
+  const stillCurrent = await getConfigRow(pool, nodeId);
+  if (!stillCurrent || stillCurrent.desiredRevision !== revision) return { skipped: true };
+  await setPublishFailed(pool, nodeId, revision, false);
+  return { published: true };
+}
+
+export async function requestSamplingInterval(pool, mqtt, nodeId, intervalSec) {
+  const decision = await withTransaction(pool, async (client) => {
+    const node = await lockConfigRow(client, nodeId);
+    if (!node) return failure(404, 'Node not found');
+    if (!isConfigurableNode(nodeId)) {
+      return failure(409, 'Remote configuration is not supported for this node.');
+    }
+    if (!node.enabled) return failure(409, 'This node is disabled.');
+    if (node.appliedIntervalSec == null || node.appliedRevision == null) {
+      return failure(409, 'The applied configuration is not known yet.');
+    }
+
+    const samePending = node.desiredRevision != null
+      && node.desiredRevision > node.appliedRevision
+      && node.desiredIntervalSec === intervalSec;
+    if (samePending) {
+      return { ok: true, action: 'republish', intervalSec, revision: node.desiredRevision };
+    }
+
+    const nothingNewer = node.desiredRevision == null || node.desiredRevision <= node.appliedRevision;
+    if (nothingNewer && node.appliedIntervalSec === intervalSec) {
+      return { ok: true, action: 'unchanged' };
+    }
+
+    const revision = knownRevision(node) + 1;
+    if (revision > MAX_REVISION) {
+      return failure(409, 'The configuration revision limit has been reached.');
+    }
+    await saveDesiredConfig(client, {
+      nodeId,
+      intervalSec,
+      revision,
+      updatedAt: new Date(),
+    });
+    return { ok: true, action: 'publish', intervalSec, revision };
+  });
+
+  if (!decision.ok || decision.action === 'unchanged') {
+    if (!decision.ok) return decision;
+    const node = await getConfigRow(pool, nodeId);
+    return { ok: true, config: presentConfig(node) };
+  }
+
+  await enqueuePublish(nodeId, () => publishConfigCommand(pool, mqtt, {
+    nodeId,
+    intervalSec: decision.intervalSec,
+    revision: decision.revision,
+  }));
+  const node = await getConfigRow(pool, nodeId);
+  return { ok: true, config: presentConfig(node) };
+}

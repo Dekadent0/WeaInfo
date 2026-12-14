@@ -12,7 +12,7 @@ function asyncRoute(handler) {
 export function createApiRouter({ pool, mqtt }) {
   const router = Router();
   const health = createHealthController({ pool, mqtt });
-  const nodes = createNodesController({ pool });
+  const nodes = createNodesController({ pool, mqtt });
   const measurementExport = createExportController({ pool });
 
   router.get('/access', (req, res) => {
@@ -24,6 +24,8 @@ export function createApiRouter({ pool, mqtt }) {
   router.post('/nodes', asyncRoute((req, res) => nodes.create(req, res)));
   router.get('/nodes/:id', asyncRoute((req, res) => nodes.getOne(req, res)));
   router.patch('/nodes/:id', asyncRoute((req, res) => nodes.update(req, res)));
+  router.get('/nodes/:id/config', asyncRoute((req, res) => nodes.getConfig(req, res)));
+  router.patch('/nodes/:id/config', asyncRoute((req, res) => nodes.updateConfig(req, res)));
   router.get('/nodes/:id/latest', asyncRoute((req, res) => nodes.latest(req, res)));
   router.get('/nodes/:id/measurements', asyncRoute((req, res) => nodes.measurements(req, res)));
 

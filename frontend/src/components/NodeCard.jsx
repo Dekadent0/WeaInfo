@@ -16,6 +16,7 @@ export default function NodeCard({ node, reading, now }) {
   const presence = nodePresence({
     enabled: node.enabled !== false,
     lastSeen: measurement?.receivedAt ?? node.lastSeen,
+    appliedIntervalSec: node.appliedIntervalSec,
     now,
   });
   const tiles = [

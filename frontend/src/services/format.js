@@ -82,15 +82,20 @@ export function formatAxisTime(value) {
   return formatTime(date);
 }
 
-export function isNodeOnline(receivedAt, now = Date.now()) {
+export function offlineThresholdMs(appliedIntervalSec) {
+  if (!Number.isInteger(appliedIntervalSec) || appliedIntervalSec < 5) return ONLINE_THRESHOLD_MS;
+  return Math.max(ONLINE_THRESHOLD_MS, 3 * appliedIntervalSec * 1000);
+}
+
+export function isNodeOnline(receivedAt, now = Date.now(), appliedIntervalSec = null) {
   if (!receivedAt) return false;
   const received = new Date(receivedAt).getTime();
   if (Number.isNaN(received)) return false;
-  return now - received <= ONLINE_THRESHOLD_MS;
+  return now - received <= offlineThresholdMs(appliedIntervalSec);
 }
 
-export function nodePresence({ enabled = true, lastSeen, now = Date.now() } = {}) {
+export function nodePresence({ enabled = true, lastSeen, now = Date.now(), appliedIntervalSec = null } = {}) {
   if (enabled === false) return 'disabled';
   if (!lastSeen) return 'nodata';
-  return isNodeOnline(lastSeen, now) ? 'online' : 'offline';
+  return isNodeOnline(lastSeen, now, appliedIntervalSec) ? 'online' : 'offline';
 }

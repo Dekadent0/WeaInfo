@@ -4,7 +4,9 @@ import { Battery, Calendar, Droplets, Gauge, Pencil, Thermometer } from 'lucide-
 import MeasurementTile from '../components/MeasurementTile.jsx';
 import NodeStatusBadge from '../components/NodeStatusBadge.jsx';
 import RenameNodeDialog from '../components/RenameNodeDialog.jsx';
+import SamplingConfig from '../components/SamplingConfig.jsx';
 import TemperatureChart from '../components/TemperatureChart.jsx';
+import { useNodeConfig } from '../hooks/useNodeConfig.js';
 import { useStationDashboard } from '../hooks/useDashboardData.js';
 import { refreshRegisteredNodes, useNodes } from '../hooks/useNodes.js';
 import { updateNode } from '../services/api.js';
@@ -16,6 +18,7 @@ export default function NodeDetailPage() {
   const { nodes, loading, error } = useNodes();
   const node = nodes.find((entry) => entry.id === nodeId) ?? null;
   const { readings, now } = useStationDashboard(node ? [node] : []);
+  const nodeConfig = useNodeConfig(node?.id);
   const [renaming, setRenaming] = useState(false);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,6 +33,7 @@ export default function NodeDetailPage() {
     ? nodePresence({
       enabled: node.enabled !== false,
       lastSeen: measurement?.receivedAt ?? node.lastSeen,
+      appliedIntervalSec: node.appliedIntervalSec,
       now,
     })
     : 'nodata';
@@ -130,6 +134,15 @@ export default function NodeDetailPage() {
               )}
             </div>
           </section>
+
+          <SamplingConfig
+            nodeId={node.id}
+            disabled={node.enabled === false}
+            config={nodeConfig.config}
+            loading={nodeConfig.loading}
+            error={nodeConfig.error}
+            onChange={nodeConfig.replaceConfig}
+          />
 
           <TemperatureChart
             series={[{
