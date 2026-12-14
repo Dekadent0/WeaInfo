@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
+import EnvironmentalChart from '../components/EnvironmentalChart.jsx';
 import NodeCard from '../components/NodeCard.jsx';
-import TemperatureChart from '../components/TemperatureChart.jsx';
 import { useStationDashboard } from '../hooks/useDashboardData.js';
 import { useNodes } from '../hooks/useNodes.js';
 import { nodeLineColor, orderNodesForDashboard } from '../services/nodeLayout.js';
@@ -14,17 +14,10 @@ export default function DashboardPage() {
     document.title = 'Environmental Monitoring · WeaInfo';
   }, []);
 
-  const chartSeries = orderedNodes.map((node, index) => ({
-    id: node.id,
-    name: node.name,
+  const chartNodes = orderedNodes.map((node, index) => ({
+    ...node,
     color: nodeLineColor(index),
-    measurements: readings[node.id]?.series ?? [],
   }));
-  const chartHasPoints = chartSeries.some((entry) => entry.measurements.length > 0);
-  const chartPending = orderedNodes.some((node) => {
-    const reading = readings[node.id];
-    return !reading || reading.loading;
-  });
 
   return (
     <>
@@ -49,11 +42,7 @@ export default function DashboardPage() {
               />
             ))}
           </div>
-          {chartPending && !chartHasPoints ? (
-            <p>Loading measurements…</p>
-          ) : (
-            <TemperatureChart series={chartSeries} />
-          )}
+          <EnvironmentalChart nodes={chartNodes} />
         </>
       ) : null}
     </>

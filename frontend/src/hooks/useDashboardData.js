@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { getLatest, getMeasurements } from '../services/api.js';
+import { getLatest } from '../services/api.js';
 
 const REFRESH_MS = 5000;
-const CHART_LIMIT = 50;
 
 function emptyReading(loading) {
   return {
@@ -44,16 +43,13 @@ export function useStationDashboard(nodes) {
       if (!activeIds.has(node.id) || inFlight.has(node.id)) return;
       inFlight.add(node.id);
       try {
-        const [latest, history] = await Promise.all([
-          getLatest(node.id, { signal: controller.signal }),
-          getMeasurements(node.id, { limit: CHART_LIMIT, signal: controller.signal }),
-        ]);
+        const latest = await getLatest(node.id, { signal: controller.signal });
         if (cancelled) return;
         setReadings((current) => ({
           ...current,
           [node.id]: {
             measurement: latest,
-            series: history.measurements,
+            series: [],
             loading: false,
             error: null,
             refreshError: null,

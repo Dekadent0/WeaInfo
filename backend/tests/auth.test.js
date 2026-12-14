@@ -21,6 +21,7 @@ const PROTECTED = [
   ['GET', '/api/nodes/central-01/config'],
   ['PATCH', '/api/nodes/central-01/config'],
   ['GET', '/api/measurements/export?nodes=central-01'],
+  ['GET', '/api/measurements/chart?nodeIds=central-01&metric=temperature&range=24h'],
 ];
 
 function dataPool() {

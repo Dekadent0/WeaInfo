@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/services/timeRange.test.js src/services/format.test.js src/services/calendar.test.js src/services/exportClient.test.js src/services/nodeQr.test.js src/services/authGate.test.js src/services/apiAuth.test.js src/services/sampling.test.js"
+    "test": "node --test src/services/timeRange.test.js src/services/format.test.js src/services/calendar.test.js src/services/exportClient.test.js src/services/nodeQr.test.js src/services/authGate.test.js src/services/apiAuth.test.js src/services/sampling.test.js src/services/chartView.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

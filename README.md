@@ -396,6 +396,56 @@ History:
 
 Rows are ordered by `receivedAt` descending, then `id` descending. The cursor carries both values, so rows that share a timestamp stay in a stable order. Invalid limits, timestamps, or cursors return `400`.
 
+### Chart data
+
+`GET /api/measurements/chart` returns measurements for the dashboard and node charts. It does not change the history route, its page size, or CSV export.
+
+```text
+GET /api/measurements/chart?nodeIds=central-01,sensor-01&metric=temperature&range=24h
+```
+
+| Query | Behavior |
+|---|---|
+| `nodeIds` | Registered node ids, comma-separated or repeated. Disabled nodes are allowed. At least one id is required. |
+| `metric` | `temperature`, `humidity`, or `pressure`. The column is chosen from that list. |
+| `range` | `24h`, `7d`, or `30d`. A rolling window ending at the server's current UTC time. |
+
+A valid query with no rows returns `200` and empty `segments`. It does not return the history route's `404`. Unknown ids, a bad metric, or a bad range return `400`. The route uses the same owner token as the other data routes.
+
+```json
+{
+  "metric": "temperature",
+  "unit": "°C",
+  "range": "24h",
+  "from": "2026-12-13T12:00:00.000Z",
+  "to": "2026-12-14T12:00:00.000Z",
+  "downsampled": false,
+  "nodes": [
+    {
+      "id": "central-01",
+      "name": "Central node",
+      "appliedIntervalSec": 60,
+      "downsampled": false,
+      "segments": [
+        {
+          "points": [
+            { "id": "125", "receivedAt": "2026-12-14T11:00:00.000Z", "value": 20.48 }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Points inside one segment are consecutive readings. A new segment starts where the gap check estimates a hole. Each node is checked on its own, so two nodes that report at different times do not open a gap in each other's line. The response stays in time order. Values are the stored numbers. Nothing is interpolated, and missing samples are not written as zero.
+
+The gap check is an estimate. Around each step it looks at up to eight neighboring intervals on the left and on the right, ignores intervals that are more than three times the local median, and needs at least two remaining intervals before it trusts that side. The step is a gap when it is longer than three times the larger of those two estimates. If a side does not have that pair of intervals, the fallback is the node's confirmed sampling interval, or 60 seconds when that interval is not known. A run of samples at a new interval therefore stays one line. One long hole between regular samples starts a new segment. A single reading with a long quiet period on both sides stays its own segment and is drawn as a point.
+
+When a node has 1500 or fewer measurements in the window, those rows are returned unchanged. Above that, the server finds the segments first and then reduces each segment to about 1500 points in total. Each reduced segment keeps its lowest value, its highest value, and its ends, then fills the rest from time buckets. Segments are not joined to meet the limit. If the window is so fragmented that there are more segments than 1500, the drawing keeps a spread of those segments and leaves the others out of the response. `downsampled` is then `true`. The stored rows are not updated, deleted, or aggregated. CSV export still streams every matching row.
+
+The chart query uses the existing `measurements (node_id, received_at, id)` index. It does not add a table or a column.
+
 ### CSV export
 
 `GET /api/measurements/export` streams every stored measurement that matches the query. It does not use the history page size, so a file can contain more than 500 rows. The response is read-only and does not change stored measurements.
@@ -470,9 +520,21 @@ A start later than the end is rejected. A local time that does not exist, such a
 - A node is **Online** when it is enabled and its latest sample was received within `max(180, 3 × applied sampling interval)` seconds. Until the device has reported an applied interval, the threshold stays 180 seconds. Otherwise an enabled node with a stored sample is **Offline**. A disabled node is **Disabled**. A node with no stored sample is **No data**. The requested interval is not used for this check.
 - A node that has never transmitted shows **No data** on the measurement tiles. The page does not invent readings.
 - Loading, empty, stale, and error states are separate for each node. One node failing to refresh leaves the other nodes on screen.
-- The temperature chart draws one line per node that has readings, using that node's latest 50 samples and its own reception times. The horizontal axis uses 24-hour time. Tooltips use the full local date and time. Samples are not filled in where a node did not report. The Central node line is `#087F6B` and the Sensor node 01 line is `#1769C2`.
-- Humidity and Pressure appear as chart tabs and are marked unavailable. Only temperature is plotted.
-- The page requests fresh data for every node every five seconds. A failed refresh keeps that node's last result and marks it **Stale**.
+- The measurement chart is the shared chart described below. Node colour stays with the node when the selection changes. The Central node line is `#087F6B` and the Sensor node 01 line is `#1769C2`. Further nodes use the next colours in that list.
+- Node cards request the latest reading every five seconds. A failed refresh keeps that node's last result and marks it **Stale**. The chart refreshes on its own schedule and does not reload a 30-day series every five seconds.
+
+## Measurement charts
+
+The dashboard chart and the chart on a node page use the same component and `GET /api/measurements/chart`.
+
+- **Temperature**, **Humidity**, and **Pressure** are all active. The title, the description, the vertical axis, and the tooltip follow the selected measurement. The vertical scale fits the values on screen, with a small margin. It is not pinned to zero.
+- **24 hours** is the default. **7 days** and **30 days** are rolling windows ending at the current time, not at the latest stored sample. The axis always covers the whole window, including quiet stretches. Times are UTC in the API and local on screen. A 24-hour axis shows hours and minutes, and adds the date at midnight. A 7-day or 30-day axis shows the day and month, and the year on 1 January. The tooltip shows the full local date and time, the node name, the value, and the unit.
+- The dashboard legend under the chart lists every registered node. A click shows or hides that node. Enabled nodes start selected. A hidden name is faded and crossed out, including a disabled node. **Select all** sits with the legend and selects every registered node. Hiding every node shows an empty state. The node page charts only that node and does not show this control.
+- A gap is a break in that node's line, drawn with `connectNulls={false}`. The time axis is not squeezed to hide the quiet period. A reading that stands alone is still shown as a point. No artificial samples are added.
+- The chart says when the server has reduced the number of points. That note applies only to the drawing. History tables and CSV export still use the stored rows.
+- The 24-hour chart reloads about every 15 seconds. The 7-day and 30-day charts reload about every 60 seconds. Changing the nodes, the period, or the measurement reloads immediately and drops a response that belongs to the previous choice. The previous lines stay up until the new response arrives.
+
+`backend/tests/chartSeries.test.js` covers gaps, interval changes, and downsampling. `backend/tests/chartApi.test.js` covers the query, the empty window, and authentication. `frontend/src/services/chartView.test.js` covers the axis labels, the refresh intervals, and the breaks between segments.
 
 ## Reading history
 
@@ -509,7 +571,7 @@ A registration QR code is JSON:
 
 The code is an identifier, not a credential. After a valid scan, the dialog shows the identifier and device type and asks for a display name such as Living room, Bedroom, Outdoor sensor, Garage, or Central hub. Confirming it sends `POST /api/nodes`. A new node with no measurements shows **No data**.
 
-`/nodes/:nodeId` shows the same identity, status, last measurement, latest temperature, humidity, pressure, and battery, the sampling configuration, and the temperature chart for that node. The pencil next to the name opens rename. An empty name, or a name longer than 80 characters, is rejected. The permanent identifier, MQTT topics, and stored measurements stay unchanged.
+`/nodes/:nodeId` shows the same identity, status, last measurement, latest temperature, humidity, pressure, and battery, the sampling configuration, and the measurement chart for that node. The node page has the same period and measurement controls, without the multi-node selector. The pencil next to the name opens rename. An empty name, or a name longer than 80 characters, is rejected. The permanent identifier, MQTT topics, and stored measurements stay unchanged.
 
 These requests require the owner access token described in Google sign-in.
 

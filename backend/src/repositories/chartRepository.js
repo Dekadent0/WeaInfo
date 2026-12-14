@@ -1,0 +1,37 @@
+const METRIC_COLUMNS = new Set(['temperature', 'humidity', 'pressure']);
+
+export async function listChartNodes(pool, nodeIds) {
+  const result = await pool.query(
+    `SELECT id, name, applied_interval_s
+     FROM sensor_nodes
+     WHERE id = ANY($1::varchar[])`,
+    [nodeIds],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    appliedIntervalSec: Number.isInteger(row.applied_interval_s) ? row.applied_interval_s : null,
+  }));
+}
+
+export async function listChartMeasurements(pool, { nodeIds, column, from, to }) {
+  if (!METRIC_COLUMNS.has(column)) {
+    throw new Error('Unsupported chart metric.');
+  }
+  const result = await pool.query(
+    `SELECT id::text AS id, node_id, received_at, ${column} AS value
+     FROM measurements
+     WHERE node_id = ANY($1::varchar[])
+       AND received_at >= $2
+       AND received_at <= $3
+     ORDER BY received_at ASC, id ASC`,
+    [nodeIds, from, to],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    nodeId: row.node_id,
+    receivedAt: new Date(row.received_at).toISOString(),
+    time: new Date(row.received_at).getTime(),
+    value: Number(row.value),
+  }));
+}

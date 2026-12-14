@@ -500,10 +500,77 @@ img.avatar {
   gap: 0.4rem;
 }
 
-.chart-tabs button[aria-selected="true"] {
+.chart-tabs button[aria-selected="true"],
+.chart-ranges button[aria-pressed='true'] {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+
+.chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.chart-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.2rem 0.35rem;
+}
+
+.chart-legend-item,
+.chart-legend-all {
+  cursor: pointer;
+  border-color: transparent;
+  background: transparent;
+  padding: 0.28rem 0.45rem;
+}
+
+.chart-legend-all {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.chart-legend-item {
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.chart-legend-item:hover,
+.chart-legend-all:hover {
+  background: #f4f7fa;
+  border-color: var(--border);
+}
+
+.chart-legend-item.is-off {
+  color: var(--text-secondary);
+}
+
+.chart-legend-item.is-off .chart-legend-name {
+  text-decoration: line-through;
+}
+
+.chart-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+}
+
+.chart-note {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
 }
 
 .chart-wrap {

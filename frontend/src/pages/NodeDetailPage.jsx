@@ -5,13 +5,13 @@ import MeasurementTile from '../components/MeasurementTile.jsx';
 import NodeStatusBadge from '../components/NodeStatusBadge.jsx';
 import RenameNodeDialog from '../components/RenameNodeDialog.jsx';
 import SamplingConfig from '../components/SamplingConfig.jsx';
-import TemperatureChart from '../components/TemperatureChart.jsx';
+import EnvironmentalChart from '../components/EnvironmentalChart.jsx';
 import { useNodeConfig } from '../hooks/useNodeConfig.js';
 import { useStationDashboard } from '../hooks/useDashboardData.js';
 import { refreshRegisteredNodes, useNodes } from '../hooks/useNodes.js';
 import { updateNode } from '../services/api.js';
 import { formatBatteryVolts, formatNumber, formatReceivedAt, nodePresence } from '../services/format.js';
-import { nodeLineColor } from '../services/nodeLayout.js';
+import { nodeLineColor, orderNodesForDashboard } from '../services/nodeLayout.js';
 
 export default function NodeDetailPage() {
   const { nodeId } = useParams();
@@ -144,13 +144,12 @@ export default function NodeDetailPage() {
             onChange={nodeConfig.replaceConfig}
           />
 
-          <TemperatureChart
-            series={[{
-              id: node.id,
-              name: node.name,
-              color: nodeLineColor(0),
-              measurements: reading?.series ?? [],
+          <EnvironmentalChart
+            nodes={[{
+              ...node,
+              color: nodeLineColor(Math.max(0, orderNodesForDashboard(nodes).findIndex((entry) => entry.id === node.id))),
             }]}
+            singleNode
           />
         </>
       ) : null}

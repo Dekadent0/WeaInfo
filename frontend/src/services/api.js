@@ -111,6 +111,14 @@ export function getLatest(nodeId, { signal } = {}) {
   return request(`/nodes/${encodeURIComponent(nodeId)}/latest`, { signal });
 }
 
+export function getChart({ nodeIds, metric, range, signal }) {
+  const params = new URLSearchParams();
+  params.set('nodeIds', nodeIds.join(','));
+  params.set('metric', metric);
+  params.set('range', range);
+  return request(`/measurements/chart?${params.toString()}`, { signal });
+}
+
 export function getMeasurements(nodeId, { limit = 50, cursor, from, to, signal } = {}) {
   const params = new URLSearchParams();
   params.set('limit', String(limit));
