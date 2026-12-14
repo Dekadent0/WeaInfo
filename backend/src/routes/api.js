@@ -15,10 +15,12 @@ export function createApiRouter({ pool, mqtt }) {
   const nodes = createNodesController({ pool });
   const measurementExport = createExportController({ pool });
 
+  router.get('/access', (req, res) => {
+    res.json({ authorized: true });
+  });
   router.get('/health', asyncRoute((req, res) => health.getHealthStatus(req, res)));
   router.get('/measurements/export', asyncRoute((req, res) => measurementExport.exportMeasurements(req, res)));
   router.get('/nodes', asyncRoute((req, res) => nodes.list(req, res)));
-  // Local development only until authentication middleware protects node changes.
   router.post('/nodes', asyncRoute((req, res) => nodes.create(req, res)));
   router.get('/nodes/:id', asyncRoute((req, res) => nodes.getOne(req, res)));
   router.patch('/nodes/:id', asyncRoute((req, res) => nodes.update(req, res)));

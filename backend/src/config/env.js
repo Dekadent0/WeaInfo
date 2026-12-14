@@ -61,5 +61,8 @@ export function loadEnv() {
     mqttUsername: process.env.MQTT_USERNAME,
     mqttPassword: process.env.MQTT_PASSWORD,
     mqttTopic: process.env.MQTT_TOPIC,
+    supabaseUrl: (process.env.SUPABASE_URL || '').trim(),
+    supabasePublishableKey: (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim(),
+    authorizedUserId: (process.env.AUTHORIZED_USER_ID || '').trim(),
   };
 }

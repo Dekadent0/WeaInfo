@@ -139,7 +139,11 @@ test('exports one node in chronological order with full numeric text', async () 
       return [exportRow(1, 'sensor-01'), exportRow(2, 'sensor-01')];
     },
   });
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const response = await request(server, '/api/measurements/export?nodes=sensor-01');
@@ -177,7 +181,11 @@ test('exports several nodes and continues past the history page size', async () 
       return rows;
     },
   });
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const response = await request(
@@ -208,7 +216,11 @@ test('returns JSON and no CSV for an empty range, a bad range, or an unknown nod
       return [];
     },
   });
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const empty = await request(
@@ -255,7 +267,11 @@ test('stops the response when a later export batch fails', async () => {
       return rows;
     },
   });
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const outcome = await request(server, '/api/measurements/export?nodes=sensor-01')

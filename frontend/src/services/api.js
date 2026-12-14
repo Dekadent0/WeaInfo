@@ -1,12 +1,39 @@
+import { authorizationHeader } from './authGate.js';
+
+let accessTokenProvider = async () => null;
+let authFailureHandler = () => {};
+
+export function setAccessTokenProvider(provider) {
+  accessTokenProvider = typeof provider === 'function' ? provider : async () => null;
+}
+
+export function setAuthFailureHandler(handler) {
+  authFailureHandler = typeof handler === 'function' ? handler : () => {};
+}
+
+async function authHeaders(headers) {
+  let token = null;
+  try {
+    token = await accessTokenProvider();
+  } catch {
+    token = null;
+  }
+  return { ...headers, ...authorizationHeader(token) };
+}
+
+function noteAuthStatus(status) {
+  if (status === 401 || status === 403) authFailureHandler(status);
+}
+
 async function request(path, { signal, method = 'GET', body } = {}) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: {
+      headers: await authHeaders({
         Accept: 'application/json',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
+      }),
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
       signal,
@@ -37,6 +64,7 @@ async function request(path, { signal, method = 'GET', body } = {}) {
   }
 
   if (!response.ok) {
+    noteAuthStatus(response.status);
     const fallback = response.status >= 500
       ? 'Cannot reach the backend.'
       : `Request failed (${response.status}).`;
@@ -46,6 +74,10 @@ async function request(path, { signal, method = 'GET', body } = {}) {
   }
 
   return data;
+}
+
+export function getAccess({ signal } = {}) {
+  return request('/access', { signal });
 }
 
 export function getNodes({ signal } = {}) {
@@ -94,7 +126,7 @@ export async function downloadMeasurementCsv({ nodeIds, from, to }) {
   let response;
   try {
     response = await fetch(`/api${measurementExportPath({ nodeIds, from, to })}`, {
-      headers: { Accept: 'text/csv, application/json' },
+      headers: await authHeaders({ Accept: 'text/csv, application/json' }),
       cache: 'no-store',
     });
   } catch (err) {
@@ -106,6 +138,7 @@ export async function downloadMeasurementCsv({ nodeIds, from, to }) {
 
   const contentType = response.headers.get('Content-Type') || '';
   if (!response.ok || !contentType.includes('text/csv')) {
+    noteAuthStatus(response.status);
     const text = await response.text();
     let message = response.status >= 500
       ? 'Cannot reach the backend.'

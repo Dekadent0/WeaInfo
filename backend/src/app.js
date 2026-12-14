@@ -1,7 +1,19 @@
 import express from 'express';
 import { createApiRouter } from './routes/api.js';
 
-export function createApp({ pool, mqtt }) {
+function asyncMiddleware(middleware) {
+  return (req, res, next) => {
+    Promise.resolve(middleware(req, res, next)).catch((err) => {
+      if (!res.headersSent) next(err);
+    });
+  };
+}
+
+export function createApp({ pool, mqtt, authorize }) {
+  if (typeof authorize !== 'function') {
+    throw new Error('Authorization middleware is required.');
+  }
+
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json());
@@ -9,7 +21,6 @@ export function createApp({ pool, mqtt }) {
   app.get('/', (req, res) => {
     res.json({
       name: 'Weather IoT backend',
-      health: '/api/health',
     });
   });
 
@@ -17,6 +28,7 @@ export function createApp({ pool, mqtt }) {
     res.set('Cache-Control', 'no-store');
     next();
   });
+  app.use('/api', asyncMiddleware(authorize));
   app.use('/api', createApiRouter({ pool, mqtt }));
 
   app.use((req, res) => {

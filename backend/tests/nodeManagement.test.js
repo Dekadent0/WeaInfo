@@ -125,7 +125,11 @@ test('rejects invalid registration data before touching the database', () => {
 
 test('registers a node and rejects a duplicate identifier', async () => {
   const pool = createRegistry(seeded);
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const created = await request(server, '/api/nodes', {
@@ -155,7 +159,11 @@ test('registers a node and rejects a duplicate identifier', async () => {
 
 test('renames a node without changing its identifier or measurements', async () => {
   const pool = createRegistry(seeded);
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const renamed = await request(server, '/api/nodes/central-01', {
@@ -186,7 +194,11 @@ test('renames a node without changing its identifier or measurements', async () 
 
 test('disables a node and still lists it for historical export', async () => {
   const pool = createRegistry(seeded);
-  const app = createApp({ pool, mqtt: { connected: false } });
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
   const server = await listen(app);
   try {
     const disabled = await request(server, '/api/nodes/sensor-01', {

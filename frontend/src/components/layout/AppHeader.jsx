@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, ChevronDown, CircleHelp, Cloud, Menu, UserRound } from 'lucide-react';
+import { useAuth } from '../../auth/AuthContext.jsx';
+import { accountProfile } from '../../services/authGate.js';
 
 const PLACEHOLDERS = {
   notifications: 'Notifications are not available in this version.',
   help: 'Help is not available in this version.',
-  account: 'Sign-in and account settings are not part of this version.',
 };
 
 export default function AppHeader({ navOpen, onToggleNav }) {
   const [menu, setMenu] = useState(null);
   const headerRef = useRef(null);
+  const { session, signOut } = useAuth();
+  const profile = accountProfile(session?.user);
+  const accountName = profile.name || profile.email || 'Account';
 
   useEffect(() => {
     if (!menu) return undefined;
@@ -84,12 +88,20 @@ export default function AppHeader({ navOpen, onToggleNav }) {
             aria-expanded={menu === 'account'}
             onClick={() => toggleMenu('account')}
           >
-            <span className="avatar" aria-hidden="true"><UserRound size={16} /></span>
-            <span>Admin</span>
+            {profile.picture ? (
+              <img className="avatar" src={profile.picture} alt="" />
+            ) : (
+              <span className="avatar" aria-hidden="true"><UserRound size={16} /></span>
+            )}
+            <span className="account-label">{accountName}</span>
             <ChevronDown size={16} aria-hidden="true" />
           </button>
           {menu === 'account' ? (
-            <p className="header-popover" role="status">{PLACEHOLDERS.account}</p>
+            <div className="header-popover account-popover">
+              {profile.name ? <p className="account-name">{profile.name}</p> : null}
+              {profile.email ? <p>{profile.email}</p> : null}
+              <button type="button" onClick={() => { setMenu(null); signOut(); }}>Log out</button>
+            </div>
           ) : null}
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { createRequireOwner, rejectWithoutAuthService } from './auth/requireOwner.js';
+import { createAuthClient, createSupabaseGetUser } from './auth/supabaseAuth.js';
 import { createApp } from './app.js';
 import { createPool } from './config/db.js';
 import { loadEnv } from './config/env.js';
@@ -13,7 +15,22 @@ try {
 
 const pool = createPool(env);
 const mqtt = startMqtt({ env, pool });
-const app = createApp({ pool, mqtt });
+function createAuthorize(config) {
+  if (!config.supabaseUrl || !config.supabasePublishableKey) {
+    console.error('Supabase URL or publishable key is not set. Protected API routes are closed.');
+    return rejectWithoutAuthService;
+  }
+  const supabase = createAuthClient({
+    url: config.supabaseUrl,
+    publishableKey: config.supabasePublishableKey,
+  });
+  return createRequireOwner({
+    getUser: createSupabaseGetUser(supabase),
+    authorizedUserId: config.authorizedUserId,
+  });
+}
+
+const app = createApp({ pool, mqtt, authorize: createAuthorize(env) });
 
 pool.query('SELECT 1')
   .then(() => {

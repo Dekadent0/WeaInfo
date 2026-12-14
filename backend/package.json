@@ -11,10 +11,11 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "db:migrate": "node scripts/migrate.js",
-    "test": "node --test tests/telemetryValidator.test.js tests/measurementQuery.test.js tests/measurementExport.test.js tests/nodeManagement.test.js",
+    "test": "node --test tests/telemetryValidator.test.js tests/measurementQuery.test.js tests/measurementExport.test.js tests/nodeManagement.test.js tests/auth.test.js",
     "mqtt:test": "node scripts/mqtt-test-publisher.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "mqtt": "^5.10.4",

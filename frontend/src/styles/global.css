@@ -161,6 +161,29 @@ select:focus-visible {
   padding-left: 0.35rem;
   border-color: transparent;
   background: transparent;
+  max-width: 16rem;
+}
+
+.account-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-popover {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 12rem;
+}
+
+.account-name {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.avatar img,
+img.avatar {
+  object-fit: cover;
 }
 
 .avatar {
@@ -852,6 +875,37 @@ td {
 
 #node-qr-reader video {
   width: 100%;
+}
+
+.gate-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--bg);
+}
+
+.login-card {
+  width: min(100%, 26rem);
+  padding: 1.4rem 1.35rem 1.3rem;
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.login-card h1 {
+  font-size: 1.45rem;
+  letter-spacing: -0.03em;
+}
+
+.login-brand {
+  color: var(--text);
+}
+
+.user-id {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.82rem;
+  word-break: break-all;
 }
 
 @media (max-width: 640px) {

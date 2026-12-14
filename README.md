@@ -10,13 +10,15 @@ The hardware firmware, Mosquitto broker, and PostgreSQL server are already insta
 nRF52840  --BLE-->  ESP32-S3  --Wi-Fi / MQTT-->  Mosquitto
                                                       |
                                                       v
-Browser (React)  --HTTP /api-->  Node.js backend  --SQL-->  PostgreSQL
+Browser (React)  --HTTP /api + bearer token-->  Node.js backend  --SQL-->  PostgreSQL
+Browser            --Google sign-in-->  Supabase Auth
+Backend            --token check-->      Supabase Auth
 ```
 
 - The nRF52840 reads temperature and humidity from an SHT40, pressure from a BME280, and battery voltage. It sends a binary packet to the ESP32 over BLE.
 - The ESP32-S3 reads its own BME280 and battery voltage, converts both its local sample and the remote packet into JSON, and publishes them to Mosquitto.
 - The backend subscribes to the telemetry topic, checks each message, and stores valid samples. The reception time is assigned by the server in UTC.
-- The React application talks only to the backend REST API. It does not connect to PostgreSQL or MQTT.
+- The React application talks to the backend REST API and to Supabase Auth. It does not connect to PostgreSQL or MQTT. Supabase is used for Google sign-in only. Measurements stay in the local database.
 
 The backend is one Node.js process. HTTP handling, MQTT communication, validation, and database access live in separate modules.
 
@@ -106,9 +108,24 @@ MQTT_USERNAME=weather_user
 MQTT_PASSWORD=replace_me
 
 MQTT_TOPIC=weather/nodes/+/telemetry
+
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+AUTHORIZED_USER_ID=
 ```
 
-The backend reads this file on startup. A missing file, or a blank required variable, stops the process with the name of each missing variable. Passwords stay in `.env` and are not written into the source.
+Create `frontend/.env` from `frontend/.env.example`:
+
+```env
+VITE_SUPABASE_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
+```
+
+The backend reads its file on startup. A missing file, or a blank database or MQTT variable, stops the process with the name of each missing variable. Passwords, the Supabase URL, and the publishable key stay in the env files and are not written into the source. Do not put a Supabase secret key, service-role key, or Google client secret in either file.
+
+If `SUPABASE_URL` or `SUPABASE_PUBLISHABLE_KEY` is blank, the process still starts and keeps storing MQTT measurements. Data routes answer 503 until both values are set.
+
+`AUTHORIZED_USER_ID` may be left empty until the owner signs in once. Protected data stays closed until that value is a user UUID. An invalid value also denies every account. It does not grant access to the first Google account that signs in.
 
 The application expects a PostgreSQL database named `weather_iot` and a login role named `weather_app` that can create tables in that database. The Mosquitto broker must accept `MQTT_USERNAME` and `MQTT_PASSWORD`.
 
@@ -120,6 +137,24 @@ CREATE DATABASE weather_iot OWNER weather_app;
 ```
 
 Use the same password in `DB_PASSWORD`.
+
+## Google sign-in
+
+Supabase Auth is the only login. The Google provider is configured in the Supabase project, not in this repository.
+
+1. In Supabase, open Authentication, then URL configuration. Allow the frontend origin as a redirect URL. For this machine that is `http://localhost:5173`. A later hosted origin must be added the same way.
+2. Copy the project URL into `SUPABASE_URL` and `VITE_SUPABASE_URL`.
+3. Copy the publishable key into `SUPABASE_PUBLISHABLE_KEY` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Leave `AUTHORIZED_USER_ID` empty for the first start.
+4. Start the backend and the frontend. Open http://localhost:5173. The app shows **Continue with Google** and does not show readings yet.
+5. Sign in. Supabase returns the browser to the same origin and the SDK restores the session before any protected page renders. The backend still answers data requests with **403** until the owner id is set, and the page shows **Access denied** with that account's user id.
+6. Copy the same UUID from Supabase: Authentication, then Users. Set `AUTHORIZED_USER_ID` in `backend/.env` and restart the backend.
+7. Sign in again with that Google account. The dashboard loads. A different Google account can sign in, then sees **Access denied** and can log out. Logging out clears the session and returns to the login page.
+
+The browser sends `Authorization: Bearer` with the current Supabase access token. The SDK refreshes that token. The backend calls `supabase.auth.getUser` and compares the verified user id with `AUTHORIZED_USER_ID`. It does not trust a user id or email sent by the browser. A missing, invalid, or expired token is **401**. A valid token for anyone else, or a missing owner id, is **403**. If the Supabase URL or publishable key is missing, or Supabase cannot be reached, protected routes return **503**.
+
+MQTT ingestion does not use this login. The broker can keep storing measurements while nobody is signed in to the website.
+
+`GET /` stays public and only names the backend. `GET /api/health`, node routes, measurement history, CSV export, and node registration all require the owner token. Health still reports database and MQTT status, so it is not public.
 
 ## Database migration
 
@@ -174,11 +209,11 @@ The preview server also proxies `/api` to the backend. Keep the backend running.
 
 1. Start PostgreSQL.
 2. Start Mosquitto.
-3. Configure the backend `.env` file.
+3. Configure `backend/.env` and `frontend/.env`, including the Supabase URL and publishable key.
 4. Run database migrations.
 5. Start the backend.
-6. Start the frontend.
-7. Publish test measurements using MQTT Explorer.
+6. Start the frontend and sign in with Google.
+7. Publish test measurements using MQTT Explorer. The broker path does not require the browser session.
 
 ## MQTT topics and payload format
 
@@ -286,16 +321,17 @@ npm test
 In PowerShell, call `curl.exe` so the request is not intercepted by `Invoke-WebRequest`.
 
 ```powershell
-curl.exe http://localhost:3000/api/health
-curl.exe http://localhost:3000/api/nodes
-curl.exe http://localhost:3000/api/nodes/central-01
-curl.exe -X POST http://localhost:3000/api/nodes -H "Content-Type: application/json" -d '{"nodeId":"sensor-02","name":"Bedroom","deviceType":"nRF52840"}'
-curl.exe -X PATCH http://localhost:3000/api/nodes/central-01 -H "Content-Type: application/json" -d '{"name":"Living room"}'
-curl.exe -X PATCH http://localhost:3000/api/nodes/sensor-02 -H "Content-Type: application/json" -d '{"enabled":false}'
-curl.exe http://localhost:3000/api/nodes/central-01/latest
-curl.exe "http://localhost:3000/api/nodes/central-01/measurements?limit=50"
-curl.exe "http://localhost:3000/api/nodes/sensor-01/measurements?limit=50&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z"
-curl.exe -o readings.csv "http://localhost:3000/api/measurements/export?nodes=sensor-01&nodes=central-01&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z"
+curl.exe http://localhost:3000/
+curl.exe http://localhost:3000/api/health -H "Authorization: Bearer ACCESS_TOKEN"
+curl.exe http://localhost:3000/api/nodes -H "Authorization: Bearer ACCESS_TOKEN"
+curl.exe http://localhost:3000/api/nodes/central-01 -H "Authorization: Bearer ACCESS_TOKEN"
+curl.exe -X POST http://localhost:3000/api/nodes -H "Authorization: Bearer ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"nodeId":"sensor-02","name":"Bedroom","deviceType":"nRF52840"}'
+curl.exe -X PATCH http://localhost:3000/api/nodes/central-01 -H "Authorization: Bearer ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"name":"Living room"}'
+curl.exe -X PATCH http://localhost:3000/api/nodes/sensor-02 -H "Authorization: Bearer ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"enabled":false}'
+curl.exe http://localhost:3000/api/nodes/central-01/latest -H "Authorization: Bearer ACCESS_TOKEN"
+curl.exe "http://localhost:3000/api/nodes/central-01/measurements?limit=50" -H "Authorization: Bearer ACCESS_TOKEN"
+curl.exe "http://localhost:3000/api/nodes/sensor-01/measurements?limit=50&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z" -H "Authorization: Bearer ACCESS_TOKEN"
+curl.exe -o readings.csv "http://localhost:3000/api/measurements/export?nodes=sensor-01&nodes=central-01&from=2026-11-29T00:00:00.000Z&to=2026-11-29T23:59:59.000Z" -H "Authorization: Bearer ACCESS_TOKEN"
 ```
 
 Health:
@@ -394,7 +430,7 @@ An unknown URL returns `404`. Database connection failures on the data endpoints
 
 ## Interface
 
-The browser UI is a light environmental-monitoring layout shared by every page: header, left navigation, main content, and footer. Dashboard, Reading history, and Nodes are the working pages. Settings and About open a short notice that the section is not available yet. The header notification, help, and account controls are placeholders and do not sign anyone in. Node registration and renaming are local-development endpoints until authentication is added.
+The browser UI is a light environmental-monitoring layout shared by every signed-in page: header, left navigation, main content, and footer. `/login` is a separate page with **Continue with Google**. Dashboard, Reading history, and Nodes are the working pages. Settings and About open a short notice that the section is not available yet. The header notification and help controls are placeholders. The account control shows the Google display name, email, and profile picture when Supabase provides them, plus **Log out**.
 
 On a narrow screen the sidebar collapses behind a menu button. The footer shows the WeaInfo name, the version from `frontend/package.json`, and placeholder links. It does not show system status.
 
@@ -475,7 +511,7 @@ The code is an identifier, not a credential. After a valid scan, the dialog show
 
 `/nodes/:nodeId` shows the same identity, status, last measurement, latest temperature, humidity, pressure, and battery, and the temperature chart for that node. The pencil next to the name opens rename. An empty name, or a name longer than 80 characters, is rejected. The permanent identifier, MQTT topics, and stored measurements stay unchanged.
 
-These requests are for local development. They are not authenticated yet.
+These requests require the owner access token described in Google sign-in.
 
 | Method | Path | Result |
 |---|---|---|
