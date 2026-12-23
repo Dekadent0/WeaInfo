@@ -2,6 +2,7 @@ const NODE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const REMOTE_NODE_ID_PATTERN = /^sensor-(0[1-9]|[1-9][0-9])$/;
 const DEVICE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$/;
 const NODE_PROFILES = new Set(['weather', 'air_quality']);
+export const DEFAULT_REMOTE_DEVICE_TYPE = 'nRF52840';
 
 export function validateDisplayName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
@@ -45,13 +46,11 @@ export function validateProfile(value) {
   return { ok: true, profile };
 }
 
-export function validateManualNode({ nodeId, deviceType, name, profile }) {
+export function validateManualNode({ nodeId, name, profile }) {
   const id = typeof nodeId === 'string' ? nodeId.trim() : '';
   if (!REMOTE_NODE_ID_PATTERN.test(id)) {
     return { ok: false, error: 'Enter a node identifier from sensor-01 through sensor-99.' };
   }
-  const type = typeof deviceType === 'string' ? deviceType.trim() : '';
-  if (!DEVICE_TYPE_PATTERN.test(type)) return { ok: false, error: 'Enter a valid device type.' };
   const selected = validateProfile(profile);
   if (!selected.ok) return selected;
   const display = validateDisplayName(name);
@@ -59,7 +58,7 @@ export function validateManualNode({ nodeId, deviceType, name, profile }) {
   return {
     ok: true,
     nodeId: id,
-    deviceType: type,
+    deviceType: DEFAULT_REMOTE_DEVICE_TYPE,
     profile: selected.profile,
     name: display.name,
   };

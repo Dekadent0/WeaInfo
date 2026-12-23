@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   BATTERY_UNAVAILABLE_TITLE,
+  batteryLevel,
   batteryPresentation,
   formatAxisTime,
   formatBattery,
@@ -38,7 +39,20 @@ test('treats battery readings below 1 V as unavailable without changing valid vo
   assert.equal(formatBattery(1000), '1.00 V');
   assert.equal(formatBattery(4120), '4.12 V');
   assert.equal(batteryPresentation(30).title, BATTERY_UNAVAILABLE_TITLE);
-  assert.equal(batteryPresentation(4120).title, undefined);
+  assert.equal(batteryPresentation(30).level, null);
+  assert.equal(batteryPresentation(4120).level, 'high');
+  assert.match(batteryPresentation(4120).title, /voltage, not a charge percentage/);
+});
+
+test('maps battery voltage to approximate high, medium and low levels', () => {
+  assert.equal(batteryLevel(3900), 'high');
+  assert.equal(batteryLevel(4120), 'high');
+  assert.equal(batteryLevel(3890), 'medium');
+  assert.equal(batteryLevel(3600), 'medium');
+  assert.equal(batteryLevel(3590), 'low');
+  assert.equal(batteryLevel(1000), 'low');
+  assert.equal(batteryLevel(999), null);
+  assert.equal(batteryLevel(null), null);
 });
 
 test('renders a UTC instant in the local timezone', () => {

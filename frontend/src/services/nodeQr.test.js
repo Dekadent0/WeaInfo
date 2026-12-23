@@ -36,12 +36,12 @@ test('validates display names and manual registration', () => {
   assert.match(validateDisplayName('x'.repeat(81)).error, /80/);
   const manual = validateManualNode({
     nodeId: 'sensor-02',
-    deviceType: 'nRF52840',
     profile: 'air_quality',
     name: 'Bedroom',
   });
   assert.equal(manual.ok, true);
   assert.equal(manual.profile, 'air_quality');
-  assert.equal(validateManualNode({ nodeId: '', deviceType: 'nRF52840', profile: 'weather', name: 'Bedroom' }).ok, false);
-  assert.equal(validateManualNode({ nodeId: 'sensor-02', deviceType: 'nRF52840', name: 'Bedroom' }).ok, false);
+  assert.equal(manual.deviceType, 'nRF52840');
+  assert.equal(validateManualNode({ nodeId: '', profile: 'weather', name: 'Bedroom' }).ok, false);
+  assert.equal(validateManualNode({ nodeId: 'sensor-02', name: 'Bedroom' }).ok, false);
 });

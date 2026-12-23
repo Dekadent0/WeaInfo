@@ -80,8 +80,6 @@ export default function NodesPage() {
                     <p className="node-meta">
                       <span>{node.id}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{node.deviceType}</span>
-                      <span aria-hidden="true">·</span>
                       <span>{profileLabel(nodeProfile(node))}</span>
                     </p>
                   </div>

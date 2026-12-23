@@ -129,9 +129,9 @@ export function measurementTiles(profile, measurement) {
       }),
     };
     if (id === 'battery') {
-      tile.title = measurement
-        ? batteryPresentation(measurement.batteryMv).title
-        : batteryPresentation(null).title;
+      const presentation = batteryPresentation(measurement?.batteryMv);
+      tile.title = presentation.title;
+      tile.level = presentation.level;
     }
     return tile;
   });

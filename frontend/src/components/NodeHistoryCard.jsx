@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Info, Radio } from 'lucide-react';
 import { useMeasurementHistory } from '../hooks/useMeasurementHistory.js';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
+import BatteryLevel from './BatteryLevel.jsx';
 import { batteryPresentation, formatReceivedAt, nodePresence } from '../services/format.js';
 import { formatHistoryCell, HISTORY_COLUMNS } from '../services/measurements.js';
 
@@ -70,8 +71,6 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
           <div>
             <h2 id={`history-${node.id}`}>{node.name}</h2>
             <p className="node-meta">
-              <span>{node.deviceType}</span>
-              <span aria-hidden="true">·</span>
               <span>Status:</span>
               <NodeStatusBadge presence={presence} />
             </p>
@@ -117,7 +116,12 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
                       key={column.id}
                       title={column.id === 'battery' ? batteryPresentation(reading.batteryMv).title : undefined}
                     >
-                      {formatHistoryCell(column.id, reading)}
+                      {column.id === 'battery' ? (
+                        <span className="history-battery">
+                          <BatteryLevel level={batteryPresentation(reading.batteryMv).level} />
+                          {formatHistoryCell(column.id, reading)}
+                        </span>
+                      ) : formatHistoryCell(column.id, reading)}
                     </td>
                   ))}
                 </tr>

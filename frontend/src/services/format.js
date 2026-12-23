@@ -94,11 +94,23 @@ export function formatBattery(batteryMv) {
   return formatted == null ? UNAVAILABLE : `${formatted} V`;
 }
 
+export function batteryLevel(batteryMv) {
+  if (isBatteryReadingUnavailable(batteryMv)) return null;
+  const volts = Number(batteryMv) / 1000;
+  if (volts >= 3.9) return 'high';
+  if (volts >= 3.6) return 'medium';
+  return 'low';
+}
+
 export function batteryPresentation(batteryMv) {
   const unavailable = isBatteryReadingUnavailable(batteryMv);
+  const level = batteryLevel(batteryMv);
   return {
     value: formatBattery(batteryMv),
-    title: unavailable ? BATTERY_UNAVAILABLE_TITLE : undefined,
+    title: unavailable
+      ? BATTERY_UNAVAILABLE_TITLE
+      : `Approximate battery level: ${level}. This is based on voltage, not a charge percentage.`,
+    level,
   };
 }
 

@@ -60,7 +60,6 @@ export default function AddNodeDialog({ onClose }) {
   const [scanning, setScanning] = useState(false);
   const [detected, setDetected] = useState(null);
   const [nodeId, setNodeId] = useState('');
-  const [deviceType, setDeviceType] = useState('');
   const [profile, setProfile] = useState('weather');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -101,7 +100,7 @@ export default function AddNodeDialog({ onClose }) {
 
   function submitManual(event) {
     event.preventDefault();
-    const parsed = validateManualNode({ nodeId, deviceType, name, profile });
+    const parsed = validateManualNode({ nodeId, name, profile });
     if (!parsed.ok) {
       setError(parsed.error);
       return;
@@ -120,7 +119,6 @@ export default function AddNodeDialog({ onClose }) {
       {detected ? (
         <form className="dialog-form" onSubmit={submitDetected}>
           <p>Node identifier: <strong>{detected.nodeId}</strong></p>
-          <p>Device type: <strong>{detected.deviceType}</strong></p>
           <label className="form-field">
             Profile
             <select value={profile} onChange={(event) => setProfile(event.target.value)}>
@@ -176,10 +174,6 @@ export default function AddNodeDialog({ onClose }) {
             <label className="form-field">
               Node identifier
               <input value={nodeId} onChange={(event) => setNodeId(event.target.value)} />
-            </label>
-            <label className="form-field">
-              Device type
-              <input value={deviceType} onChange={(event) => setDeviceType(event.target.value)} />
             </label>
             <label className="form-field">
               Profile

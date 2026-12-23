@@ -65,7 +65,10 @@ export async function registerSensorNode(pool, body, mqtt) {
       };
     }
 
-    const node = await restoreNode(pool, parsed);
+    const node = await restoreNode(pool, {
+      ...parsed,
+      deviceType: parsed.deviceTypeProvided ? parsed.deviceType : existing.deviceType,
+    });
     if (!node) {
       return { ok: false, status: 409, error: 'A node with this identifier is already registered.' };
     }

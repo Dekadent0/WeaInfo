@@ -6,9 +6,11 @@ import {
   chartRefreshMs,
   chartWindow,
   chartYDomain,
+  chartYScale,
   DESELECTED_LEGEND_COLOR,
   formatChartAxis,
   metricDescription,
+  nearestTooltipRows,
   toLinePoints,
   toggleNodeSelection,
 } from './chartView.js';
@@ -80,11 +82,72 @@ test('inserts a break between segments and keeps an isolated point', () => {
 });
 
 test('does not anchor the vertical axis at zero', () => {
-  const domain = chartYDomain([20.5, 21.5]);
+  const domain = chartYDomain([20.5, 21.5], 'temperature');
   assert.ok(domain[0] > 0);
   assert.ok(domain[0] < 20.5);
   assert.ok(domain[1] > 21.5);
-  assert.deepEqual(chartYDomain([1013]), [1012, 1014]);
+});
+
+test('uses evenly spaced rounded Y-axis ticks and a minimum visible range', () => {
+  const temperature = chartYScale([20.5, 21.5], 'temperature');
+  assert.ok(temperature.domain[1] - temperature.domain[0] >= 4);
+  assert.ok(temperature.domain[0] <= 20.5);
+  assert.ok(temperature.domain[1] >= 21.5);
+  assert.ok(temperature.ticks.length >= 3);
+  const step = temperature.ticks[1] - temperature.ticks[0];
+  for (let index = 1; index < temperature.ticks.length; index += 1) {
+    assert.equal(temperature.ticks[index] - temperature.ticks[index - 1], step);
+    assert.equal(temperature.ticks[index], Number(temperature.ticks[index].toFixed(6)));
+  }
+
+  const pressure = chartYScale([1013], 'pressure');
+  assert.ok(pressure.domain[1] - pressure.domain[0] >= 8);
+  assert.ok(pressure.domain[0] <= 1013);
+  assert.ok(pressure.domain[1] >= 1013);
+  assert.ok(pressure.ticks.every((tick) => Number.isInteger(tick) || Number.isInteger(tick * 2)));
+});
+
+test('shows one nearest in-range reading per node and skips genuine gaps', () => {
+  const first = toLinePoints([
+    {
+      points: [
+        { id: 'a1', receivedAt: '2026-12-14T10:00:00.000Z', value: 20 },
+        { id: 'a2', receivedAt: '2026-12-14T10:10:00.000Z', value: 21 },
+      ],
+    },
+    {
+      points: [
+        { id: 'a3', receivedAt: '2026-12-14T12:00:00.000Z', value: 22 },
+      ],
+    },
+  ]).map((point) => ({ ...point, name: 'Sensor node 01' }));
+  const second = toLinePoints([
+    {
+      points: [
+        { id: 'b1', receivedAt: '2026-12-14T10:04:00.000Z', value: 19.5 },
+        { id: 'b2', receivedAt: '2026-12-14T10:12:00.000Z', value: 19.8 },
+      ],
+    },
+  ]).map((point) => ({ ...point, name: 'Central node' }));
+
+  const hover = Date.parse('2026-12-14T10:09:00.000Z');
+  const rows = nearestTooltipRows([
+    { id: 'sensor-01', name: 'Sensor node 01', color: '#1769C2', points: first },
+    { id: 'central-01', name: 'Central node', color: '#087F6B', points: second },
+  ], hover);
+
+  assert.deepEqual(rows.map((row) => row.name), ['Sensor node 01', 'Central node']);
+  assert.equal(rows[0].value, 21);
+  assert.equal(rows[1].value, 19.8);
+  assert.equal(rows[0].receivedAt, '2026-12-14T10:10:00.000Z');
+  assert.equal(rows[1].receivedAt, '2026-12-14T10:12:00.000Z');
+
+  const gapHover = Date.parse('2026-12-14T11:00:00.000Z');
+  const gapRows = nearestTooltipRows([
+    { id: 'sensor-01', name: 'Sensor node 01', color: '#1769C2', points: first },
+    { id: 'central-01', name: 'Central node', color: '#087F6B', points: second },
+  ], gapHover);
+  assert.deepEqual(gapRows, []);
 });
 
 test('keeps temperature humidity and pressure and adds CO₂ and VOC Index', () => {

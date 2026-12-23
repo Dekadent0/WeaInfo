@@ -45,6 +45,7 @@ test('weather cards show pressure and omit air quality tiles', () => {
   assert.deepEqual(tiles.map((tile) => tile.label), ['Temperature', 'Humidity', 'Pressure', 'Battery']);
   assert.equal(tiles.some((tile) => tile.label === 'CO₂' || tile.label === 'VOC Index'), false);
   assert.equal(tiles[2].value, '1015.11 hPa');
+  assert.equal(tiles.find((tile) => tile.id === 'battery').level, 'high');
 });
 
 test('air quality cards show CO₂ and VOC Index and omit pressure', () => {
@@ -55,6 +56,7 @@ test('air quality cards show CO₂ and VOC Index and omit pressure', () => {
   assert.equal(tiles.find((tile) => tile.id === 'co2').value, '744 ppm');
   assert.equal(tiles.find((tile) => tile.id === 'vocIndex').value, '79');
   assert.equal(tiles.find((tile) => tile.id === 'battery').value, '—');
+  assert.equal(tiles.find((tile) => tile.id === 'battery').level, null);
   assert.match(tiles.find((tile) => tile.id === 'battery').title, /unavailable/);
 });
 

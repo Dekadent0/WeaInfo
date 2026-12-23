@@ -118,51 +118,53 @@ export default function SamplingConfig({ nodeId, disabled, config, loading, erro
       {disabled ? <p className="banner">This node is disabled, so its sampling configuration cannot be changed.</p> : null}
       {submitError ? <p className="banner banner-error">{submitError}</p> : null}
       <form className="dialog-form config-form" onSubmit={apply}>
-        {showsModeSelector(config) ? (
-          <label className="form-field">
-            Sampling mode
-            <select
-              value={mode === 'adaptive_precision' ? '' : mode}
-              disabled={disabled || config.status === 'unknown'}
-              onChange={(event) => {
-                setTouched(true);
-                setMode(event.target.value);
-              }}
-            >
-              {mode === 'adaptive_precision' ? (
-                <option value="" disabled>Adaptive (precision)</option>
-              ) : null}
-              <option value="fixed">{MODE_LABELS.fixed}</option>
-              <option value="adaptive_energy">{MODE_LABELS.adaptive_energy}</option>
-            </select>
-          </label>
-        ) : null}
-        {mode === 'adaptive_precision' ? (
-          <p className="filter-note">The device is currently using adaptive precision mode.</p>
-        ) : adaptiveSelected ? (
-          <p className="filter-note">The sampling interval adjusts automatically between 15 and 300 seconds.</p>
-        ) : (
-          <>
-            <label className="form-field sampling-interval-field">
-              Sampling interval (seconds)
-              <input
-                inputMode="numeric"
-                value={text}
+        <div className="config-form-fields">
+          {showsModeSelector(config) ? (
+            <label className="form-field">
+              Sampling mode
+              <select
+                value={mode === 'adaptive_precision' ? '' : mode}
                 disabled={disabled || config.status === 'unknown'}
                 onChange={(event) => {
                   setTouched(true);
-                  setText(event.target.value);
+                  setMode(event.target.value);
                 }}
-              />
+              >
+                {mode === 'adaptive_precision' ? (
+                  <option value="" disabled>Adaptive (precision)</option>
+                ) : null}
+                <option value="fixed">{MODE_LABELS.fixed}</option>
+                <option value="adaptive_energy">{MODE_LABELS.adaptive_energy}</option>
+              </select>
             </label>
-            {touched && !parsed.ok ? <p className="banner banner-error">{parsed.error}</p> : null}
-            {estimate ? (
-              <p className="filter-note">
-                {`${formatSampleCount(estimate.perHour)} measurements per hour, ${formatSampleCount(estimate.perDay)} per day.`}
-              </p>
-            ) : null}
-          </>
-        )}
+          ) : null}
+          {mode === 'adaptive_precision' ? (
+            <p className="filter-note">The device is currently using adaptive precision mode.</p>
+          ) : adaptiveSelected ? (
+            <p className="filter-note">The sampling interval adjusts automatically between 15 and 300 seconds.</p>
+          ) : (
+            <>
+              <label className="form-field sampling-interval-field">
+                Sampling interval (seconds)
+                <input
+                  inputMode="numeric"
+                  value={text}
+                  disabled={disabled || config.status === 'unknown'}
+                  onChange={(event) => {
+                    setTouched(true);
+                    setText(event.target.value);
+                  }}
+                />
+              </label>
+              {touched && !parsed.ok ? <p className="banner banner-error">{parsed.error}</p> : null}
+              {estimate ? (
+                <p className="filter-note">
+                  {`${formatSampleCount(estimate.perHour)} measurements per hour, ${formatSampleCount(estimate.perDay)} per day.`}
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
         <button type="submit" className="button-primary" disabled={applyDisabled}>
           {busy ? 'Applying…' : 'Apply settings'}
         </button>

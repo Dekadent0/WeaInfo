@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Battery, Calendar, Droplets, Gauge, Pencil, Thermometer, Waves, Wind } from 'lucide-react';
+import { ArrowLeft, Battery, Calendar, Cpu, Droplets, Gauge, Pencil, Thermometer, Waves, Wind } from 'lucide-react';
 import MeasurementTile from '../components/MeasurementTile.jsx';
 import NodeStatusBadge from '../components/NodeStatusBadge.jsx';
 import RenameNodeDialog from '../components/RenameNodeDialog.jsx';
@@ -89,7 +89,13 @@ export default function NodeDetailPage() {
 
   return (
     <>
-      <p><Link to="/nodes">Nodes</Link></p>
+      <p className="page-back-wrap">
+        <Link className="page-back" to="/nodes">
+          <ArrowLeft size={16} aria-hidden="true" />
+          <Cpu size={16} aria-hidden="true" />
+          Nodes
+        </Link>
+      </p>
       {loading ? <p>Loading node…</p> : null}
       {error ? <p className="banner banner-error">{error}</p> : null}
       {!loading && !error && !node ? (
@@ -115,63 +121,67 @@ export default function NodeDetailPage() {
                 <Pencil size={18} />
               </button>
             </h1>
-            <p>{node.id} · {node.deviceType} · {profileLabel(profile)}</p>
+            <p>{node.id} · {profileLabel(profile)}</p>
           </header>
 
-          <section className="surface-card node-card">
-            <p className="node-meta">
-              <span>Status:</span>
-              <NodeStatusBadge presence={presence} />
-            </p>
-            {node.enabled === false ? (
-              <p className="banner" role="status">
-                This node is disabled. New measurements are not stored. Earlier readings remain available.
+          <div className="node-detail-top">
+            <section className="surface-card node-card">
+              <h2>Sensor readings</h2>
+              <p className="node-meta">
+                <span>Status:</span>
+                <NodeStatusBadge presence={presence} />
               </p>
-            ) : null}
-            {actionError ? <p className="banner banner-error">{actionError}</p> : null}
-            <p className="latest-reading">
-              <Calendar size={15} aria-hidden="true" />
-              Last measurement: {measurement ? formatReceivedAt(measurement.receivedAt) : 'No measurements yet'}
-            </p>
-            {reading?.error ? <p className="banner banner-error">{reading.error}</p> : null}
-            <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid measure-grid-weather'}>
-              {tiles.map((tile) => (
-                <MeasurementTile
-                  key={tile.id}
-                  icon={tile.icon}
-                  label={tile.label}
-                  value={tile.value}
-                  title={tile.title}
-                />
-              ))}
-            </div>
-            <div className="node-actions">
               {node.enabled === false ? (
-                <button type="button" disabled={busy} onClick={() => setEnabled(true)}>Enable</button>
-              ) : (
-                <button type="button" disabled={busy} onClick={() => setConfirmDisable(true)}>Disable</button>
-              )}
-              {node.id === 'central-01' ? null : (
-                <button
-                  type="button"
-                  className="button-danger"
-                  disabled={busy}
-                  onClick={() => setConfirmRemove(true)}
-                >
-                  Remove node
-                </button>
-              )}
-            </div>
-          </section>
+                <p className="banner" role="status">
+                  This node is disabled. New measurements are not stored. Earlier readings remain available.
+                </p>
+              ) : null}
+              {actionError ? <p className="banner banner-error">{actionError}</p> : null}
+              <p className="latest-reading">
+                <Calendar size={15} aria-hidden="true" />
+                Last measurement: {measurement ? formatReceivedAt(measurement.receivedAt) : 'No measurements yet'}
+              </p>
+              {reading?.error ? <p className="banner banner-error">{reading.error}</p> : null}
+              <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid measure-grid-weather'}>
+                {tiles.map((tile) => (
+                  <MeasurementTile
+                    key={tile.id}
+                    icon={tile.icon}
+                    label={tile.label}
+                    value={tile.value}
+                    title={tile.title}
+                    level={tile.level}
+                  />
+                ))}
+              </div>
+              <div className="node-actions">
+                {node.enabled === false ? (
+                  <button type="button" disabled={busy} onClick={() => setEnabled(true)}>Enable</button>
+                ) : (
+                  <button type="button" disabled={busy} onClick={() => setConfirmDisable(true)}>Disable</button>
+                )}
+                {node.id === 'central-01' ? null : (
+                  <button
+                    type="button"
+                    className="button-danger"
+                    disabled={busy}
+                    onClick={() => setConfirmRemove(true)}
+                  >
+                    Remove node
+                  </button>
+                )}
+              </div>
+            </section>
 
-          <SamplingConfig
-            nodeId={node.id}
-            disabled={node.enabled === false}
-            config={nodeConfig.config}
-            loading={nodeConfig.loading}
-            error={nodeConfig.error}
-            onChange={nodeConfig.replaceConfig}
-          />
+            <SamplingConfig
+              nodeId={node.id}
+              disabled={node.enabled === false}
+              config={nodeConfig.config}
+              loading={nodeConfig.loading}
+              error={nodeConfig.error}
+              onChange={nodeConfig.replaceConfig}
+            />
+          </div>
 
           <EnvironmentalChart
             nodes={[{

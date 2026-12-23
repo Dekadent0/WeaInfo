@@ -281,6 +281,27 @@ img.avatar {
   gap: 1rem;
 }
 
+.page-back-wrap {
+  margin: 0;
+}
+
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.page-back:hover {
+  color: var(--accent);
+}
+
+.page-back svg {
+  color: var(--accent);
+}
+
 .page-heading h1 {
   font-size: 1.55rem;
   font-weight: 650;
@@ -535,9 +556,67 @@ img.avatar {
 
 .measure-value {
   margin-top: 0.28rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
   font-size: 1.02rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+.battery-level {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+
+.battery-level svg {
+  width: 32px;
+  height: 16px;
+  display: block;
+}
+
+.battery-level-high {
+  color: #087f6b;
+}
+
+.battery-level-medium {
+  color: #b45309;
+}
+
+.battery-level-low {
+  color: #b42318;
+}
+
+.history-battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.node-detail-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  max-width: 960px;
+  align-items: stretch;
+}
+
+.node-detail-top > .node-card,
+.node-detail-top > .config-card {
+  height: 100%;
+  min-width: 0;
+  min-height: 25.5rem;
+  align-content: start;
+}
+
+.node-detail-top > .config-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.node-detail-top .node-card h2 {
+  font-size: 1.05rem;
 }
 
 .chart-heading {
@@ -639,16 +718,38 @@ img.avatar {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 0.55rem 0.7rem;
-  font-size: 0.92rem;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.88rem;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2rem));
+  box-shadow: var(--shadow);
 }
 
-.chart-tooltip p + p {
-  margin-top: 0.12rem;
+.chart-tooltip-time {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.chart-tooltip-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.45rem;
+  margin-top: 0.28rem;
+}
+
+.chart-tooltip-row.has-time .chart-tooltip-time {
+  grid-column: 2;
 }
 
 .chart-tooltip-name {
   font-weight: 650;
+  white-space: nowrap;
+}
+
+.chart-tooltip-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .history-filter-fields {
@@ -891,6 +992,16 @@ td {
 }
 
 @media (max-width: 860px) {
+  .node-detail-top {
+    grid-template-columns: 1fr;
+    max-width: none;
+  }
+
+  .node-detail-top > .node-card,
+  .node-detail-top > .config-card {
+    min-height: 0;
+  }
+
   .nav-toggle {
     display: inline-flex;
   }
@@ -1013,7 +1124,18 @@ td {
 }
 
 .config-form {
-  justify-items: start;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1;
+  gap: 0.7rem;
+}
+
+.config-form-fields {
+  display: grid;
+  gap: 0.7rem;
+  min-height: 11.5rem;
+  align-content: start;
 }
 
 .sampling-interval-field input,
@@ -1027,6 +1149,8 @@ td {
 
 .config-form .button-primary {
   width: auto;
+  margin-top: auto;
+  align-self: start;
 }
 
 #node-qr-reader {

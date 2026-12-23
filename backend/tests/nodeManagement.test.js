@@ -193,7 +193,17 @@ const seeded = [
 test('rejects invalid registration data before touching the database', () => {
   assert.equal(parseNodeRegistration(null).ok, false);
   assert.match(parseNodeRegistration({ nodeId: 'bad id', deviceType: 'nRF52840', name: 'Room' }).error, /identifier/);
-  assert.match(parseNodeRegistration({ nodeId: 'sensor-02', deviceType: '', name: 'Room' }).error, /device type/);
+  assert.equal(parseNodeRegistration({
+    nodeId: 'sensor-02',
+    profile: 'weather',
+    name: 'Room',
+  }).deviceType, 'nRF52840');
+  assert.match(parseNodeRegistration({
+    nodeId: 'sensor-02',
+    deviceType: '???',
+    profile: 'weather',
+    name: 'Room',
+  }).error, /device type/);
   assert.match(parseNodeRegistration({
     nodeId: 'sensor-02',
     deviceType: 'nRF52840',
@@ -250,6 +260,27 @@ test('registers a node and rejects a duplicate identifier', async () => {
 
     const listed = await request(server, '/api/nodes');
     assert.equal(listed.body.nodes.some((node) => node.id === 'sensor-02'), true);
+  } finally {
+    await close(server);
+  }
+});
+
+test('registers a remote node without a device type by using the supported default', async () => {
+  const pool = createRegistry(seeded);
+  const app = createApp({
+    pool,
+    mqtt: { connected: false },
+    authorize: (_req, _res, next) => next(),
+  });
+  const server = await listen(app);
+  try {
+    const created = await request(server, '/api/nodes', {
+      method: 'POST',
+      body: { nodeId: 'sensor-03', profile: 'weather', name: 'Hall' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.deviceType, 'nRF52840');
+    assert.equal(created.body.profile, 'weather');
   } finally {
     await close(server);
   }

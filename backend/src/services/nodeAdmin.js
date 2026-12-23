@@ -3,6 +3,7 @@ import { isNodeProfile, isRemoteNodeId } from '../mqtt/profiles.js';
 const NODE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DEVICE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$/;
 const NAME_MAX = 80;
+export const DEFAULT_REMOTE_DEVICE_TYPE = 'nRF52840';
 
 function invalid(error) {
   return { ok: false, error };
@@ -30,7 +31,8 @@ export function parseNodeRegistration(body) {
     return invalid('Remote node identifiers must be sensor-01 through sensor-99.');
   }
 
-  const deviceType = typeof body.deviceType === 'string' ? body.deviceType.trim() : '';
+  const providedType = typeof body.deviceType === 'string' ? body.deviceType.trim() : '';
+  const deviceType = providedType || DEFAULT_REMOTE_DEVICE_TYPE;
   if (!DEVICE_TYPE_PATTERN.test(deviceType)) return invalid('Invalid device type.');
 
   const profile = typeof body.profile === 'string' ? body.profile.trim() : '';
@@ -43,6 +45,7 @@ export function parseNodeRegistration(body) {
     ok: true,
     nodeId,
     deviceType,
+    deviceTypeProvided: Boolean(providedType),
     profile,
     name: name.name,
   };

@@ -19,9 +19,11 @@ import {
   CHART_RANGES,
   chartLegendEntries,
   chartWindow,
-  chartYDomain,
+  chartYScale,
   formatChartAxis,
   metricDescription,
+  chartHoverSnapMs,
+  nearestTooltipRows,
   toLinePoints,
   toggleNodeSelection,
 } from '../services/chartView.js';
@@ -39,27 +41,49 @@ function formatChartValue(value, metric) {
   return formatQuantity(value, { integer });
 }
 
-function ReadingTooltip({ active, payload, unit, metric }) {
-  if (!active || !payload || payload.length === 0) return null;
-  const rows = payload.filter((item) => item?.payload && Number.isFinite(item.payload.value));
+function formatChartTick(value, metric) {
+  if (!Number.isFinite(value)) return '';
+  if (metric === 'co2' || metric === 'vocIndex' || Number.isInteger(value)) {
+    return String(Math.round(value));
+  }
+  return formatQuantity(value) ?? '';
+}
+
+function hoverTimeFromChart(event, from, to) {
+  const svg = event?.currentTarget;
+  const plot = svg?.querySelector?.('.recharts-cartesian-grid')
+    ?? svg?.querySelector?.('.recharts-xAxis');
+  if (!plot || !Number.isFinite(event?.clientX) || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+    return null;
+  }
+  const rect = plot.getBoundingClientRect();
+  if (!(rect.width > 0)) return null;
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  return from + ratio * (to - from);
+}
+
+function ReadingTooltip({ active, series, hoverTime, snapMs, unit, metric }) {
+  if (!active) return null;
+  const rows = nearestTooltipRows(series, hoverTime, { snapMs });
   if (rows.length === 0) return null;
+  const stamps = new Set(rows.map((row) => row.receivedAt));
+  const sharedStamp = stamps.size === 1 ? rows[0].receivedAt : null;
 
   return (
     <div className="chart-tooltip">
-      {rows.map((item) => {
-        const point = item.payload;
+      {sharedStamp ? <p className="chart-tooltip-time">{formatReceivedAt(sharedStamp)}</p> : null}
+      {rows.map((row) => {
+        const formatted = formatChartValue(row.value, metric);
+        const value = formatted == null ? UNAVAILABLE : (unit ? `${formatted} ${unit}` : formatted);
         return (
-          <div key={`${point.name}-${point.id}`}>
-            <p className="chart-tooltip-name" style={{ color: item.color }}>{point.name}</p>
-            <p>{formatReceivedAt(point.receivedAt)}</p>
-            <p>
-              {(() => {
-                const formatted = formatChartValue(point.value, metric);
-                if (formatted == null) return UNAVAILABLE;
-                return unit ? `${formatted} ${unit}` : formatted;
-              })()}
-            </p>
-          </div>
+          <p key={row.id} className={sharedStamp ? 'chart-tooltip-row' : 'chart-tooltip-row has-time'}>
+            <span className="chart-swatch" style={{ background: row.color }} aria-hidden="true" />
+            <span className="chart-tooltip-name">{row.name}</span>
+            {sharedStamp ? null : (
+              <span className="chart-tooltip-time">{formatReceivedAt(row.receivedAt)}</span>
+            )}
+            <span className="chart-tooltip-value">{value}</span>
+          </p>
         );
       })}
     </div>
@@ -98,6 +122,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
   const [range, setRange] = useState('24h');
   const [touched, setTouched] = useState(false);
   const [picked, setPicked] = useState([]);
+  const [hoverTime, setHoverTime] = useState(null);
   const shownRef = useRef(null);
 
   const availableMetrics = singleNode
@@ -150,6 +175,8 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
   const hasPoints = values.some((value) => Number.isFinite(value));
   const waitingForThisView = Boolean(shown && !matches);
   const unit = metricInfo.unit;
+  const yScale = chartYScale(values, activeMetric);
+  const snapMs = chartHoverSnapMs(window.from, window.to);
 
   function toggleNode(id) {
     setPicked(toggleNodeSelection(selectedIds, id));
@@ -220,7 +247,11 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
           {hasPoints || waitingForThisView ? (
           <div className="chart-wrap">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart margin={{ top: 12, right: 12, bottom: 4, left: 8 }}>
+              <LineChart
+                margin={{ top: 12, right: 12, bottom: 4, left: 8 }}
+                onMouseMove={(_state, event) => setHoverTime(hoverTimeFromChart(event, window.from, window.to))}
+                onMouseLeave={() => setHoverTime(null)}
+              >
                 <CartesianGrid stroke="#E7EDF3" vertical={false} />
                 <XAxis
                   dataKey="time"
@@ -235,18 +266,31 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
                   axisLine={{ stroke: '#DFE5EC' }}
                 />
                 <YAxis
-                  domain={chartYDomain(values)}
+                  domain={yScale.domain}
+                  ticks={yScale.ticks}
                   width={92}
                   allowDataOverflow
                   tickFormatter={(value) => {
-                    const formatted = formatChartValue(value, activeMetric) ?? '';
-                    return unit ? `${formatted} ${unit}` : formatted;
+                    const formatted = formatChartTick(value, activeMetric);
+                    return unit && formatted ? `${formatted} ${unit}` : formatted;
                   }}
                   tick={{ fill: '#667085', fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                 />
-                <Tooltip content={<ReadingTooltip unit={unit} metric={activeMetric} />} />
+                <Tooltip
+                  content={(
+                    <ReadingTooltip
+                      series={plotted}
+                      hoverTime={hoverTime}
+                      snapMs={snapMs}
+                      unit={unit}
+                      metric={activeMetric}
+                    />
+                  )}
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ zIndex: 5, outline: 'none', pointerEvents: 'none' }}
+                />
                 {singleNode ? <Legend wrapperStyle={{ fontSize: 14, paddingTop: 8 }} /> : null}
                 {plotted.map((entry) => (
                   <Line
@@ -255,7 +299,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
                     dataKey="value"
                     name={entry.name}
                     stroke={entry.color}
-                    strokeWidth={2}
+                    strokeWidth={1.75}
                     type="linear"
                     dot={(props) => {
                       const { cx, cy, payload } = props;
