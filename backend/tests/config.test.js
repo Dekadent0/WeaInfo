@@ -8,6 +8,7 @@ import {
   ingestConfigSet,
   ingestConfigState,
   publishConfigCommand,
+  republishPendingConfigs,
   requestSamplingInterval,
 } from '../src/services/configService.js';
 
@@ -38,6 +39,17 @@ function createConfigPool(initial) {
     queries.push(sql);
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
     if (sql.includes('SELECT') && sql.includes('FROM sensor_nodes')) {
+      if (!params[0]) {
+        const rows = [...nodes.values()].filter((row) => (
+          row.removed_at == null
+          && row.enabled !== false
+          && row.desired_interval_s != null
+          && row.config_revision != null
+          && row.applied_revision != null
+          && row.config_revision > row.applied_revision
+        ));
+        return { rows, rowCount: rows.length };
+      }
       const found = nodes.get(params[0]);
       return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
     }
@@ -605,4 +617,42 @@ test('rejects retained precision commands and unsupported node configuration', a
     payload: { samplingIntervalSec: 60, revision: 2, status: 'applied' },
   });
   assert.equal(unsupported.ok, false);
+});
+
+test('republishes pending configuration after reconnect and skips conflicts', async () => {
+  const pool = createConfigPool([
+    {
+      id: 'sensor-01',
+      appliedIntervalSec: 60,
+      appliedRevision: 4,
+      desiredIntervalSec: 15,
+      desiredRevision: 5,
+    },
+    {
+      id: 'central-01',
+      appliedIntervalSec: 60,
+      appliedRevision: 2,
+      desiredIntervalSec: 30,
+      desiredRevision: 3,
+      conflict: true,
+    },
+    {
+      id: 'sensor-02',
+      appliedIntervalSec: 60,
+      appliedRevision: 1,
+      desiredIntervalSec: 60,
+      desiredRevision: 1,
+    },
+  ]);
+  const mqtt = createMqtt();
+  const results = await republishPendingConfigs(pool, mqtt);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].nodeId, 'sensor-01');
+  assert.equal(results[0].published, true);
+  assert.equal(mqtt.publishes.length, 1);
+  assert.deepEqual(mqtt.publishes[0], {
+    topic: setTopic,
+    payload: { samplingIntervalSec: 15, samplingMode: 'fixed', revision: 5 },
+    options: { qos: 1, retain: true },
+  });
 });

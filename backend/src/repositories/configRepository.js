@@ -119,6 +119,21 @@ export async function cancelPendingConfig(client, nodeId) {
   );
 }
 
+export async function listPendingConfigRows(client) {
+  const result = await client.query(
+    `SELECT ${CONFIG_COLUMNS}
+     FROM sensor_nodes
+     WHERE removed_at IS NULL
+       AND enabled = TRUE
+       AND desired_interval_s IS NOT NULL
+       AND config_revision IS NOT NULL
+       AND applied_revision IS NOT NULL
+       AND config_revision > applied_revision
+     ORDER BY id ASC`,
+  );
+  return result.rows.map(mapConfigRow);
+}
+
 export async function setPublishFailed(client, nodeId, revision, failed) {
   const result = await client.query(
     `UPDATE sensor_nodes

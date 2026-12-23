@@ -13,6 +13,7 @@ import {
 } from '../mqtt/samplingCapabilities.js';
 import {
   getConfigRow,
+  listPendingConfigRows,
   lockConfigRow,
   markConfigConflict,
   saveAppliedConfig,
@@ -203,6 +204,22 @@ export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, sa
   if (!stillCurrent || stillCurrent.desiredRevision !== revision) return { skipped: true };
   await setPublishFailed(pool, nodeId, revision, false);
   return { published: true };
+}
+
+export async function republishPendingConfigs(pool, mqtt) {
+  const pending = await listPendingConfigRows(pool);
+  const results = [];
+  for (const node of pending) {
+    if (!isConfigurableNode(node.id) || node.conflict) continue;
+    const published = await enqueuePublish(node.id, () => publishConfigCommand(pool, mqtt, {
+      nodeId: node.id,
+      intervalSec: node.desiredIntervalSec,
+      samplingMode: node.desiredSamplingMode,
+      revision: node.desiredRevision,
+    }));
+    results.push({ nodeId: node.id, ...published });
+  }
+  return results;
 }
 
 export async function requestSamplingInterval(pool, mqtt, nodeId, request) {

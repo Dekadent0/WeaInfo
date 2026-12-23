@@ -4,6 +4,8 @@ Local prototype for a distributed weather monitoring system. An ESP32-S3 central
 
 The hardware firmware, Mosquitto broker, and PostgreSQL server are already installed separately. This project contains the backend and the web interface only.
 
+Production deployment on Ubuntu with Nginx, HTTPS, and MQTT TLS is described in [DEPLOYMENT.md](DEPLOYMENT.md). The steps below are the local development workflow.
+
 ## System architecture
 
 ```text
@@ -95,6 +97,7 @@ npm install
 Create `backend/.env` by copying `backend/.env.example`, then set the real database password and MQTT password. The example file lists every variable the process requires:
 
 ```env
+HOST=127.0.0.1
 PORT=3000
 
 DB_HOST=localhost
@@ -108,6 +111,7 @@ MQTT_USERNAME=weather_user
 MQTT_PASSWORD=replace_me
 
 MQTT_TOPIC=weather/nodes/+/telemetry
+MQTT_CA_PATH=
 
 SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
@@ -186,7 +190,7 @@ Backend, from the `backend` directory:
 npm run dev
 ```
 
-`npm run dev` restarts the process when backend source files change. `npm start` runs it once without the file watcher. The API listens on port 3000.
+`npm run dev` restarts the process when backend source files change. `npm start` runs it once without the file watcher. The API listens on `127.0.0.1` and port 3000 unless `HOST` or `PORT` is set.
 
 Frontend, from the `frontend` directory:
 
@@ -194,7 +198,7 @@ Frontend, from the `frontend` directory:
 npm run dev
 ```
 
-Open http://localhost:5173. Vite proxies `/api` to http://localhost:3000.
+Open http://localhost:5173. Vite proxies `/api` to http://127.0.0.1:3000.
 
 To build the frontend and serve that build locally:
 

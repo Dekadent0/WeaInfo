@@ -49,8 +49,10 @@ export function loadEnv() {
   const port = process.env.PORT && process.env.PORT.trim() !== ''
     ? requireInteger('PORT', process.env.PORT.trim(), { min: 1, max: 65535 })
     : 3000;
+  const host = (process.env.HOST || '').trim() || '127.0.0.1';
 
   return {
+    host,
     port,
     dbHost: process.env.DB_HOST,
     dbPort: requireInteger('DB_PORT', process.env.DB_PORT.trim(), { min: 1, max: 65535 }),
@@ -61,6 +63,7 @@ export function loadEnv() {
     mqttUsername: process.env.MQTT_USERNAME,
     mqttPassword: process.env.MQTT_PASSWORD,
     mqttTopic: process.env.MQTT_TOPIC,
+    mqttCaPath: (process.env.MQTT_CA_PATH || '').trim(),
     supabaseUrl: (process.env.SUPABASE_URL || '').trim(),
     supabasePublishableKey: (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim(),
     authorizedUserId: (process.env.AUTHORIZED_USER_ID || '').trim(),

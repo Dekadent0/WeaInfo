@@ -14,7 +14,14 @@ try {
 }
 
 const pool = createPool(env);
-const mqtt = startMqtt({ env, pool });
+let mqtt;
+try {
+  mqtt = startMqtt({ env, pool });
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+
 function createAuthorize(config) {
   if (!config.supabaseUrl || !config.supabasePublishableKey) {
     console.error('Supabase URL or publishable key is not set. Protected API routes are closed.');
@@ -40,8 +47,8 @@ pool.query('SELECT 1')
     console.error(`Database is not reachable: ${err.message}`);
   });
 
-const server = app.listen(env.port, () => {
-  console.log(`Backend listening on http://localhost:${env.port}`);
+const server = app.listen(env.port, env.host, () => {
+  console.log(`Backend listening on http://${env.host}:${env.port}`);
 });
 
 server.on('error', (err) => {

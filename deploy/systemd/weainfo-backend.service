@@ -1,0 +1,21 @@
+[Unit]
+Description=WeaInfo backend
+After=network-online.target postgresql.service mosquitto.service
+Wants=network-online.target
+Requires=postgresql.service mosquitto.service
+
+[Service]
+Type=simple
+User=weainfo
+Group=weainfo
+WorkingDirectory=/opt/weainfo/backend
+EnvironmentFile=/opt/weainfo/backend/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

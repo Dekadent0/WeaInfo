@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import mqtt from 'mqtt';
+import { republishPendingConfigs } from '../services/configService.js';
 import { syncGatewayRegistry } from '../services/registryService.js';
 import { CONFIG_SET_TOPIC, CONFIG_STATE_TOPIC } from './configMessage.js';
 import { REGISTRY_STATE_TOPIC } from './profiles.js';
@@ -15,7 +17,7 @@ function subscribeTo(client, topic, qos) {
 }
 
 export function startMqtt({ env, pool }) {
-  const client = mqtt.connect(env.mqttUrl, {
+  const connectOptions = {
     username: env.mqttUsername,
     password: env.mqttPassword,
     clientId: `weather-iot-backend-${process.pid}`,
@@ -23,7 +25,16 @@ export function startMqtt({ env, pool }) {
     reconnectPeriod: 5000,
     connectTimeout: 10000,
     resubscribe: true,
-  });
+  };
+  if (env.mqttCaPath) {
+    try {
+      connectOptions.ca = readFileSync(env.mqttCaPath);
+    } catch (err) {
+      throw new Error(`Could not read MQTT_CA_PATH ${env.mqttCaPath}: ${err.message}`);
+    }
+  }
+
+  const client = mqtt.connect(env.mqttUrl, connectOptions);
 
   const api = {
     isConnected() {
@@ -57,6 +68,9 @@ export function startMqtt({ env, pool }) {
     subscribeTo(client, REGISTRY_STATE_TOPIC, 1);
     syncGatewayRegistry(pool, api).catch((err) => {
       console.error(`Failed to publish gateway registry: ${err.message}`);
+    });
+    republishPendingConfigs(pool, api).catch((err) => {
+      console.error(`Failed to republish pending configuration: ${err.message}`);
     });
   });
 
