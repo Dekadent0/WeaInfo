@@ -152,7 +152,7 @@ export default function HistoryPage() {
             notice={notice}
             controlsDiffer={controlsDiffer}
           />
-          <div className="node-grid">
+          <div className="history-grid">
             {visibleNodes.map((node) => (
               <NodeHistoryCard
                 key={`${node.id}|${applied?.from ?? ''}|${applied?.to ?? ''}`}

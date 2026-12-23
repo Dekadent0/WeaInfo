@@ -37,8 +37,11 @@ test('validates display names and manual registration', () => {
   const manual = validateManualNode({
     nodeId: 'sensor-02',
     deviceType: 'nRF52840',
+    profile: 'air_quality',
     name: 'Bedroom',
   });
   assert.equal(manual.ok, true);
-  assert.equal(validateManualNode({ nodeId: '', deviceType: 'nRF52840', name: 'Bedroom' }).ok, false);
+  assert.equal(manual.profile, 'air_quality');
+  assert.equal(validateManualNode({ nodeId: '', deviceType: 'nRF52840', profile: 'weather', name: 'Bedroom' }).ok, false);
+  assert.equal(validateManualNode({ nodeId: 'sensor-02', deviceType: 'nRF52840', name: 'Bedroom' }).ok, false);
 });

@@ -4,6 +4,8 @@ export const CHART_METRICS = {
   temperature: { column: 'temperature', unit: '°C' },
   humidity: { column: 'humidity', unit: '%RH' },
   pressure: { column: 'pressure', unit: 'hPa' },
+  co2: { column: 'co2', unit: 'ppm' },
+  vocIndex: { column: 'voc_index', unit: 'VOC Index' },
 };
 
 export const CHART_RANGES = {
@@ -49,7 +51,7 @@ export function parseChartQuery(query) {
   if (!nodeIds.ok) return nodeIds;
 
   if (Array.isArray(query.metric) || typeof query.metric !== 'string' || !CHART_METRICS[query.metric]) {
-    return invalid('Invalid metric. Expected temperature, humidity, or pressure.');
+    return invalid('Invalid metric. Expected temperature, humidity, pressure, co2, or vocIndex.');
   }
   if (Array.isArray(query.range) || typeof query.range !== 'string' || !CHART_RANGES[query.range]) {
     return invalid('Invalid range. Expected 24h, 7d, or 30d.');

@@ -1,5 +1,11 @@
 import { withTransaction } from '../config/db.js';
 
+const MEASUREMENT_COLUMNS = 'id, node_id, received_at, temperature, humidity, pressure, co2, voc_index, battery_mv';
+
+function nullableNumber(value) {
+  return value == null ? null : value;
+}
+
 export function mapMeasurement(row) {
   return {
     id: String(row.id),
@@ -7,7 +13,9 @@ export function mapMeasurement(row) {
     receivedAt: new Date(row.received_at).toISOString(),
     temperature: row.temperature,
     humidity: row.humidity,
-    pressure: row.pressure,
+    pressure: nullableNumber(row.pressure),
+    co2: nullableNumber(row.co2),
+    vocIndex: nullableNumber(row.voc_index),
     batteryMv: row.battery_mv,
   };
 }
@@ -16,16 +24,18 @@ export async function saveMeasurement(pool, measurement) {
   return withTransaction(pool, async (client) => {
     const inserted = await client.query(
       `INSERT INTO measurements (
-         node_id, received_at, temperature, humidity, pressure, battery_mv
+         node_id, received_at, temperature, humidity, pressure, co2, voc_index, battery_mv
        )
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, node_id, received_at, temperature, humidity, pressure, battery_mv`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING ${MEASUREMENT_COLUMNS}`,
       [
         measurement.nodeId,
         measurement.receivedAt,
         measurement.temperature,
         measurement.humidity,
         measurement.pressure,
+        measurement.co2,
+        measurement.vocIndex,
         measurement.batteryMv,
       ],
     );
@@ -41,7 +51,7 @@ export async function saveMeasurement(pool, measurement) {
 
 export async function findLatestMeasurement(pool, nodeId) {
   const result = await pool.query(
-    `SELECT id, node_id, received_at, temperature, humidity, pressure, battery_mv
+    `SELECT ${MEASUREMENT_COLUMNS}
      FROM measurements
      WHERE node_id = $1
      ORDER BY received_at DESC, id DESC
@@ -76,7 +86,7 @@ export async function listMeasurements(pool, { nodeId, limit, from, to, cursor }
 
   params.push(limit + 1);
   const sql = `
-    SELECT id, node_id, received_at, temperature, humidity, pressure, battery_mv
+    SELECT ${MEASUREMENT_COLUMNS}
     FROM measurements
     WHERE ${conditions.join(' AND ')}
     ORDER BY received_at DESC, id DESC
@@ -109,6 +119,8 @@ function exportFilterSql(nodeIds, from, to, cursor) {
       temperature::text AS temperature,
       humidity::text AS humidity,
       pressure::text AS pressure,
+      co2::text AS co2,
+      voc_index::text AS voc_index,
       battery_mv::text AS battery_mv
     FROM measurements
     WHERE node_id = ANY($1::varchar[])
@@ -141,6 +153,8 @@ function mapExportRow(row) {
     temperature: row.temperature,
     humidity: row.humidity,
     pressure: row.pressure,
+    co2: row.co2,
+    vocIndex: row.voc_index,
     batteryMv: row.battery_mv,
   };
 }

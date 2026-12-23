@@ -1,8 +1,18 @@
 import { Link } from 'react-router-dom';
-import { Battery, Calendar, Droplets, Gauge, Info, Radio, Thermometer } from 'lucide-react';
+import { Battery, Calendar, Droplets, Gauge, Info, Radio, Thermometer, Waves, Wind } from 'lucide-react';
 import MeasurementTile from './MeasurementTile.jsx';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
-import { formatBatteryVolts, formatNumber, formatReceivedAt, nodePresence } from '../services/format.js';
+import { formatReceivedAt, nodePresence } from '../services/format.js';
+import { measurementTiles, nodeProfile } from '../services/measurements.js';
+
+const TILE_ICONS = {
+  temperature: Thermometer,
+  humidity: Droplets,
+  pressure: Gauge,
+  co2: Wind,
+  vocIndex: Waves,
+  battery: Battery,
+};
 
 export default function NodeCard({ node, reading, now }) {
   const status = reading ?? {
@@ -19,28 +29,11 @@ export default function NodeCard({ node, reading, now }) {
     appliedIntervalSec: node.appliedIntervalSec,
     now,
   });
-  const tiles = [
-    {
-      icon: Thermometer,
-      label: 'Temperature',
-      value: measurement ? `${formatNumber(measurement.temperature)} °C` : 'No data',
-    },
-    {
-      icon: Droplets,
-      label: 'Humidity',
-      value: measurement ? `${formatNumber(measurement.humidity)} %RH` : 'No data',
-    },
-    {
-      icon: Gauge,
-      label: 'Pressure',
-      value: measurement ? `${formatNumber(measurement.pressure)} hPa` : 'No data',
-    },
-    {
-      icon: Battery,
-      label: 'Battery',
-      value: measurement ? `${formatBatteryVolts(measurement.batteryMv)} V` : 'No data',
-    },
-  ];
+  const profile = nodeProfile(node);
+  const tiles = measurementTiles(profile, measurement).map((tile) => ({
+    ...tile,
+    icon: TILE_ICONS[tile.id],
+  }));
 
   return (
     <section className="surface-card node-card" aria-labelledby={`node-${node.id}`}>
@@ -77,7 +70,7 @@ export default function NodeCard({ node, reading, now }) {
               {status.refreshError ? ` ${status.refreshError}` : ''}
             </p>
           ) : null}
-          <div className="measure-grid">
+          <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid measure-grid-weather'}>
             {tiles.map((tile) => (
               <MeasurementTile key={tile.label} icon={tile.icon} label={tile.label} value={tile.value} />
             ))}

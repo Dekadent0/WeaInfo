@@ -27,6 +27,18 @@ export const CHART_METRICS = [
     unit: 'hPa',
     description: 'Pressure readings from each monitoring node.',
   },
+  {
+    id: 'co2',
+    label: 'CO2',
+    unit: 'ppm',
+    description: 'Carbon dioxide readings from each air quality node.',
+  },
+  {
+    id: 'vocIndex',
+    label: 'VOC Index',
+    unit: '',
+    description: 'VOC Index readings from each air quality node. This is an index, not a concentration.',
+  },
 ];
 
 export function toggleNodeSelection(selectedIds, nodeId) {
@@ -55,7 +67,9 @@ export function chartRefreshMs(range) {
 export function metricDescription(metric, singleNode) {
   const entry = CHART_METRICS.find((item) => item.id === metric) ?? CHART_METRICS[0];
   if (!singleNode) return entry.description;
-  return entry.description.replace('each monitoring node', 'this node');
+  return entry.description
+    .replace('each monitoring node', 'this node')
+    .replace('each air quality node', 'this node');
 }
 
 export function chartWindow(range, now = Date.now()) {

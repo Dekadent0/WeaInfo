@@ -96,6 +96,10 @@ export function updateNode(nodeId, body) {
   return request(`/nodes/${encodeURIComponent(nodeId)}`, { method: 'PATCH', body });
 }
 
+export function deleteNode(nodeId) {
+  return request(`/nodes/${encodeURIComponent(nodeId)}`, { method: 'DELETE' });
+}
+
 export function getNodeConfig(nodeId, { signal } = {}) {
   return request(`/nodes/${encodeURIComponent(nodeId)}/config`, { signal });
 }

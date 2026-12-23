@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Info, Radio } from 'lucide-react';
 import { useMeasurementHistory } from '../hooks/useMeasurementHistory.js';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
-import { formatBatteryVolts, formatNumber, formatReceivedAt, nodePresence } from '../services/format.js';
+import { formatReceivedAt, nodePresence } from '../services/format.js';
+import { formatHistoryCell, HISTORY_COLUMNS } from '../services/measurements.js';
 
 export default function NodeHistoryCard({ node, from = null, to = null, now }) {
   const {
@@ -101,20 +102,18 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
             <thead>
               <tr>
                 <th scope="col" aria-sort="descending">Timestamp</th>
-                <th scope="col">Temperature</th>
-                <th scope="col">Humidity</th>
-                <th scope="col">Pressure</th>
-                <th scope="col">Battery</th>
+                {HISTORY_COLUMNS.map((column) => (
+                  <th key={column.id} scope="col">{column.label}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {readings.map((reading) => (
                 <tr key={reading.id}>
                   <td>{formatReceivedAt(reading.receivedAt)}</td>
-                  <td>{formatNumber(reading.temperature)} °C</td>
-                  <td>{formatNumber(reading.humidity)} %RH</td>
-                  <td>{formatNumber(reading.pressure)} hPa</td>
-                  <td>{formatBatteryVolts(reading.batteryMv)} V</td>
+                  {HISTORY_COLUMNS.map((column) => (
+                    <td key={column.id}>{formatHistoryCell(column.id, reading)}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>

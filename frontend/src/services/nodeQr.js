@@ -1,5 +1,7 @@
 const NODE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const REMOTE_NODE_ID_PATTERN = /^sensor-(0[1-9]|[1-9][0-9])$/;
 const DEVICE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$/;
+const NODE_PROFILES = new Set(['weather', 'air_quality']);
 
 export function validateDisplayName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
@@ -23,7 +25,7 @@ export function parseNodeQr(text) {
   }
 
   const nodeId = typeof data.nodeId === 'string' ? data.nodeId.trim() : '';
-  if (!NODE_ID_PATTERN.test(nodeId)) {
+  if (!NODE_ID_PATTERN.test(nodeId) || !REMOTE_NODE_ID_PATTERN.test(nodeId)) {
     return { ok: false, error: 'The QR code has an invalid node identifier.' };
   }
 
@@ -35,12 +37,30 @@ export function parseNodeQr(text) {
   return { ok: true, nodeId, deviceType };
 }
 
-export function validateManualNode({ nodeId, deviceType, name }) {
+export function validateProfile(value) {
+  const profile = typeof value === 'string' ? value.trim() : '';
+  if (!NODE_PROFILES.has(profile)) {
+    return { ok: false, error: 'Select a weather or air quality profile.' };
+  }
+  return { ok: true, profile };
+}
+
+export function validateManualNode({ nodeId, deviceType, name, profile }) {
   const id = typeof nodeId === 'string' ? nodeId.trim() : '';
-  if (!NODE_ID_PATTERN.test(id)) return { ok: false, error: 'Enter a valid node identifier.' };
+  if (!REMOTE_NODE_ID_PATTERN.test(id)) {
+    return { ok: false, error: 'Enter a node identifier from sensor-01 through sensor-99.' };
+  }
   const type = typeof deviceType === 'string' ? deviceType.trim() : '';
   if (!DEVICE_TYPE_PATTERN.test(type)) return { ok: false, error: 'Enter a valid device type.' };
+  const selected = validateProfile(profile);
+  if (!selected.ok) return selected;
   const display = validateDisplayName(name);
   if (!display.ok) return display;
-  return { ok: true, nodeId: id, deviceType: type, name: display.name };
+  return {
+    ok: true,
+    nodeId: id,
+    deviceType: type,
+    profile: selected.profile,
+    name: display.name,
+  };
 }

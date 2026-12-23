@@ -3,7 +3,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import Dialog from './Dialog.jsx';
 import { createNode } from '../services/api.js';
 import { refreshRegisteredNodes } from '../hooks/useNodes.js';
-import { parseNodeQr, validateDisplayName, validateManualNode } from '../services/nodeQr.js';
+import { parseNodeQr, validateDisplayName, validateManualNode, validateProfile } from '../services/nodeQr.js';
 
 function cameraMessage(error) {
   const name = error?.name || '';
@@ -61,6 +61,7 @@ export default function AddNodeDialog({ onClose }) {
   const [detected, setDetected] = useState(null);
   const [nodeId, setNodeId] = useState('');
   const [deviceType, setDeviceType] = useState('');
+  const [profile, setProfile] = useState('weather');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,16 +86,22 @@ export default function AddNodeDialog({ onClose }) {
       setError(display.error);
       return;
     }
+    const selected = validateProfile(profile);
+    if (!selected.ok) {
+      setError(selected.error);
+      return;
+    }
     register({
       nodeId: detected.nodeId,
       deviceType: detected.deviceType,
+      profile: selected.profile,
       name: display.name,
     });
   }
 
   function submitManual(event) {
     event.preventDefault();
-    const parsed = validateManualNode({ nodeId, deviceType, name });
+    const parsed = validateManualNode({ nodeId, deviceType, name, profile });
     if (!parsed.ok) {
       setError(parsed.error);
       return;
@@ -114,6 +121,13 @@ export default function AddNodeDialog({ onClose }) {
         <form className="dialog-form" onSubmit={submitDetected}>
           <p>Node identifier: <strong>{detected.nodeId}</strong></p>
           <p>Device type: <strong>{detected.deviceType}</strong></p>
+          <label className="form-field">
+            Profile
+            <select value={profile} onChange={(event) => setProfile(event.target.value)}>
+              <option value="weather">Weather</option>
+              <option value="air_quality">Air quality</option>
+            </select>
+          </label>
           <label className="form-field">
             Display name
             <input
@@ -166,6 +180,13 @@ export default function AddNodeDialog({ onClose }) {
             <label className="form-field">
               Device type
               <input value={deviceType} onChange={(event) => setDeviceType(event.target.value)} />
+            </label>
+            <label className="form-field">
+              Profile
+              <select value={profile} onChange={(event) => setProfile(event.target.value)}>
+                <option value="weather">Weather</option>
+                <option value="air_quality">Air quality</option>
+              </select>
             </label>
             <label className="form-field">
               Display name

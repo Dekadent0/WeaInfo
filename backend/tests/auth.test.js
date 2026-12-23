@@ -222,6 +222,8 @@ test('stores telemetry without an authenticated frontend session', async () => {
             temperature: 20,
             humidity: 40,
             pressure: 1000,
+            co2: null,
+            voc_index: null,
             battery_mv: 4000,
           }],
           rowCount: 1,
@@ -236,8 +238,8 @@ test('stores telemetry without an authenticated frontend session', async () => {
       return client;
     },
     async query(sql) {
-      if (String(sql).includes('SELECT id, enabled')) {
-        return { rows: [{ id: 'sensor-01', enabled: true }], rowCount: 1 };
+      if (String(sql).includes('SELECT id, enabled, profile')) {
+        return { rows: [{ id: 'sensor-01', enabled: true, profile: 'weather' }], rowCount: 1 };
       }
       throw new Error(sql);
     },

@@ -1,5 +1,7 @@
 import mqtt from 'mqtt';
+import { syncGatewayRegistry } from '../services/registryService.js';
 import { CONFIG_SET_TOPIC, CONFIG_STATE_TOPIC } from './configMessage.js';
+import { REGISTRY_STATE_TOPIC } from './profiles.js';
 import { routeMqttMessage } from './router.js';
 
 function subscribeTo(client, topic, qos) {
@@ -23,12 +25,39 @@ export function startMqtt({ env, pool }) {
     resubscribe: true,
   });
 
+  const api = {
+    isConnected() {
+      return client.connected === true;
+    },
+    publish(topic, payload, options) {
+      return new Promise((resolve, reject) => {
+        if (client.connected !== true) {
+          reject(new Error('MQTT broker is not connected'));
+          return;
+        }
+        client.publish(topic, payload, options, (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+    },
+    stop() {
+      return new Promise((resolve) => {
+        client.end(false, {}, resolve);
+      });
+    },
+  };
+
   client.on('connect', () => {
     console.log(`Connected to MQTT broker at ${env.mqttUrl}`);
     // Telemetry may arrive at QoS 0. Retained telemetry is ignored; retained configuration is kept.
     subscribeTo(client, env.mqttTopic, 1);
     subscribeTo(client, CONFIG_STATE_TOPIC, 0);
     subscribeTo(client, CONFIG_SET_TOPIC, 1);
+    subscribeTo(client, REGISTRY_STATE_TOPIC, 1);
+    syncGatewayRegistry(pool, api).catch((err) => {
+      console.error(`Failed to publish gateway registry: ${err.message}`);
+    });
   });
 
   client.on('reconnect', () => {
@@ -53,26 +82,5 @@ export function startMqtt({ env, pool }) {
     });
   });
 
-  return {
-    isConnected() {
-      return client.connected === true;
-    },
-    publish(topic, payload, options) {
-      return new Promise((resolve, reject) => {
-        if (client.connected !== true) {
-          reject(new Error('MQTT broker is not connected'));
-          return;
-        }
-        client.publish(topic, payload, options, (err) => {
-          if (err) reject(err);
-          else resolve();
-        });
-      });
-    },
-    stop() {
-      return new Promise((resolve) => {
-        client.end(false, {}, resolve);
-      });
-    },
-  };
+  return api;
 }

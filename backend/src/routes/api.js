@@ -27,6 +27,7 @@ export function createApiRouter({ pool, mqtt }) {
   router.post('/nodes', asyncRoute((req, res) => nodes.create(req, res)));
   router.get('/nodes/:id', asyncRoute((req, res) => nodes.getOne(req, res)));
   router.patch('/nodes/:id', asyncRoute((req, res) => nodes.update(req, res)));
+  router.delete('/nodes/:id', asyncRoute((req, res) => nodes.remove(req, res)));
   router.get('/nodes/:id/config', asyncRoute((req, res) => nodes.getConfig(req, res)));
   router.patch('/nodes/:id/config', asyncRoute((req, res) => nodes.updateConfig(req, res)));
   router.get('/nodes/:id/latest', asyncRoute((req, res) => nodes.latest(req, res)));

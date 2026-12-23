@@ -5,6 +5,7 @@ import {
   getSensorNode,
   listSensorNodes,
   registerSensorNode,
+  removeSensorNode,
   updateSensorNode,
 } from '../services/nodeService.js';
 import {
@@ -55,7 +56,7 @@ export function createNodesController({ pool, mqtt }) {
 
     async create(req, res) {
       try {
-        const result = await registerSensorNode(pool, req.body);
+        const result = await registerSensorNode(pool, req.body, mqtt);
         if (!result.ok) {
           res.status(result.status ?? 400).json({ error: result.error });
           return;
@@ -66,9 +67,22 @@ export function createNodesController({ pool, mqtt }) {
       }
     },
 
+    async remove(req, res) {
+      try {
+        const result = await removeSensorNode(pool, req.params.id, mqtt);
+        if (!result.ok) {
+          res.status(result.status ?? 400).json({ error: result.error });
+          return;
+        }
+        res.json({ id: result.node.id, removed: true });
+      } catch (err) {
+        sendDatabaseError(res, err);
+      }
+    },
+
     async update(req, res) {
       try {
-        const result = await updateSensorNode(pool, req.params.id, req.body);
+        const result = await updateSensorNode(pool, req.params.id, req.body, mqtt);
         if (!result.ok) {
           res.status(result.status ?? 400).json({ error: result.error });
           return;

@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CHART_METRICS,
   chartLegendEntries,
   chartRefreshMs,
   chartWindow,
   chartYDomain,
   DESELECTED_LEGEND_COLOR,
   formatChartAxis,
+  metricDescription,
   toLinePoints,
   toggleNodeSelection,
 } from './chartView.js';
+import { chartMetricsForProfile, nodesForChartMetric } from './measurements.js';
 
 test('toggles one node without changing the others', () => {
   assert.deepEqual(toggleNodeSelection(['central-01', 'sensor-01'], 'sensor-01'), ['central-01']);
@@ -77,6 +80,53 @@ test('does not anchor the vertical axis at zero', () => {
   assert.ok(domain[0] < 20.5);
   assert.ok(domain[1] > 21.5);
   assert.deepEqual(chartYDomain([1013]), [1012, 1014]);
+});
+
+test('keeps temperature humidity and pressure and adds CO2 and VOC Index', () => {
+  assert.deepEqual(CHART_METRICS.map((metric) => metric.id), [
+    'temperature',
+    'humidity',
+    'pressure',
+    'co2',
+    'vocIndex',
+  ]);
+  assert.equal(CHART_METRICS.find((metric) => metric.id === 'co2').unit, 'ppm');
+  assert.equal(CHART_METRICS.find((metric) => metric.id === 'vocIndex').unit, '');
+  assert.match(CHART_METRICS.find((metric) => metric.id === 'vocIndex').description, /not a concentration/);
+});
+
+test('shows only compatible nodes for the selected chart metric', () => {
+  const nodes = [
+    { id: 'central-01', profile: 'weather' },
+    { id: 'sensor-01', profile: 'weather' },
+    { id: 'sensor-02', profile: 'air_quality' },
+  ];
+  assert.deepEqual(nodesForChartMetric(nodes, 'humidity').map((node) => node.id), [
+    'central-01',
+    'sensor-01',
+    'sensor-02',
+  ]);
+  assert.deepEqual(nodesForChartMetric(nodes, 'pressure').map((node) => node.id), [
+    'central-01',
+    'sensor-01',
+  ]);
+  assert.deepEqual(nodesForChartMetric(nodes, 'co2').map((node) => node.id), ['sensor-02']);
+  assert.deepEqual(
+    chartMetricsForProfile(CHART_METRICS, 'air_quality').map((metric) => metric.id),
+    ['temperature', 'humidity', 'co2', 'vocIndex'],
+  );
+});
+
+test('describes air quality chart metrics without calling VOC a concentration', () => {
+  assert.match(metricDescription('vocIndex', false), /not a concentration/);
+  assert.equal(
+    metricDescription('co2', true),
+    'Carbon dioxide readings from this node.',
+  );
+  assert.equal(
+    metricDescription('vocIndex', true),
+    'VOC Index readings from this node. This is an index, not a concentration.',
+  );
 });
 
 test('labels a day with times and a longer range with dates', () => {

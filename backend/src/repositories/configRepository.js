@@ -1,5 +1,5 @@
 const CONFIG_COLUMNS = `
-  id, enabled,
+  id, enabled, removed_at,
   desired_interval_s, applied_interval_s,
   config_revision, applied_revision,
   config_updated_at, config_confirmed_at,
@@ -11,6 +11,7 @@ export function mapConfigRow(row) {
   return {
     id: row.id,
     enabled: row.enabled !== false,
+    removed: row.removed_at != null,
     desiredIntervalSec: row.desired_interval_s == null ? null : row.desired_interval_s,
     appliedIntervalSec: row.applied_interval_s == null ? null : row.applied_interval_s,
     desiredRevision: row.config_revision == null ? null : row.config_revision,
@@ -80,6 +81,22 @@ export async function markConfigConflict(client, nodeId) {
     `UPDATE sensor_nodes
      SET config_conflict = TRUE
      WHERE id = $1`,
+    [nodeId],
+  );
+}
+
+export async function cancelPendingConfig(client, nodeId) {
+  await client.query(
+    `UPDATE sensor_nodes
+     SET desired_interval_s = applied_interval_s,
+         config_revision = applied_revision,
+         config_publish_failed = FALSE,
+         config_conflict = FALSE
+     WHERE id = $1
+       AND applied_interval_s IS NOT NULL
+       AND applied_revision IS NOT NULL
+       AND config_revision IS NOT NULL
+       AND config_revision > applied_revision`,
     [nodeId],
   );
 }

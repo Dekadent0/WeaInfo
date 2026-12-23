@@ -15,6 +15,7 @@ function node(values) {
   return {
     id: values.id,
     enabled: values.enabled !== false,
+    removed_at: values.removedAt ?? null,
     desired_interval_s: values.desiredIntervalSec ?? null,
     applied_interval_s: values.appliedIntervalSec ?? null,
     config_revision: values.desiredRevision ?? null,
@@ -298,13 +299,39 @@ test('rejects configuration changes for disabled, unsupported, and unknown nodes
   assert.equal(view.ok, false);
 });
 
+test('ignores retained configuration for a removed node', async () => {
+  const pool = createConfigPool([
+    {
+      id: 'sensor-01',
+      enabled: false,
+      removedAt: new Date('2026-12-22T00:00:00.000Z'),
+      appliedIntervalSec: 60,
+      appliedRevision: 1,
+    },
+  ]);
+  const state = await ingestConfigState(pool, {
+    topic: 'weather/nodes/sensor-01/config/state',
+    payload: { samplingIntervalSec: 15, revision: 2, status: 'applied' },
+  });
+  assert.equal(state.ok, false);
+  assert.match(state.reason, /removed/);
+
+  const command = await ingestConfigSet(pool, {
+    topic: 'weather/nodes/sensor-01/config/set',
+    payload: { samplingIntervalSec: 15, revision: 2 },
+  });
+  assert.equal(command.ok, false);
+  assert.match(command.reason, /removed/);
+  assert.equal(pool.nodes.get('sensor-01').applied_interval_s, 60);
+});
+
 test('keeps telemetry ingestion separate from retained configuration messages', async () => {
   const queries = [];
   const pool = {
     async query(sql) {
       queries.push(sql);
-      if (String(sql).includes('SELECT id, enabled')) {
-        return { rows: [{ id: 'sensor-01', enabled: true }], rowCount: 1 };
+      if (String(sql).includes('SELECT id, enabled, profile')) {
+        return { rows: [{ id: 'sensor-01', enabled: true, profile: 'weather' }], rowCount: 1 };
       }
       throw new Error(sql);
     },
@@ -321,6 +348,8 @@ test('keeps telemetry ingestion separate from retained configuration messages', 
                 temperature: 20,
                 humidity: 40,
                 pressure: 1000,
+                co2: null,
+                voc_index: null,
                 battery_mv: 4000,
               }],
               rowCount: 1,

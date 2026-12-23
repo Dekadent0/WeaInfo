@@ -1,25 +1,29 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Battery, Calendar, Droplets, Gauge, Pencil, Thermometer } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Battery, Calendar, Droplets, Gauge, Pencil, Thermometer, Waves, Wind } from 'lucide-react';
 import MeasurementTile from '../components/MeasurementTile.jsx';
 import NodeStatusBadge from '../components/NodeStatusBadge.jsx';
 import RenameNodeDialog from '../components/RenameNodeDialog.jsx';
 import SamplingConfig from '../components/SamplingConfig.jsx';
 import EnvironmentalChart from '../components/EnvironmentalChart.jsx';
+import Dialog from '../components/Dialog.jsx';
 import { useNodeConfig } from '../hooks/useNodeConfig.js';
 import { useStationDashboard } from '../hooks/useDashboardData.js';
 import { refreshRegisteredNodes, useNodes } from '../hooks/useNodes.js';
-import { updateNode } from '../services/api.js';
-import { formatBatteryVolts, formatNumber, formatReceivedAt, nodePresence } from '../services/format.js';
+import { deleteNode, updateNode } from '../services/api.js';
+import { formatReceivedAt, nodePresence } from '../services/format.js';
+import { measurementTiles, nodeProfile } from '../services/measurements.js';
 import { nodeLineColor, orderNodesForDashboard } from '../services/nodeLayout.js';
 
 export default function NodeDetailPage() {
   const { nodeId } = useParams();
+  const navigate = useNavigate();
   const { nodes, loading, error } = useNodes();
   const node = nodes.find((entry) => entry.id === nodeId) ?? null;
   const { readings, now } = useStationDashboard(node ? [node] : []);
   const nodeConfig = useNodeConfig(node?.id);
   const [renaming, setRenaming] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -51,28 +55,34 @@ export default function NodeDetailPage() {
     }
   }
 
-  const tiles = [
-    {
-      icon: Thermometer,
-      label: 'Temperature',
-      value: measurement ? `${formatNumber(measurement.temperature)} °C` : 'No data',
-    },
-    {
-      icon: Droplets,
-      label: 'Humidity',
-      value: measurement ? `${formatNumber(measurement.humidity)} %RH` : 'No data',
-    },
-    {
-      icon: Gauge,
-      label: 'Pressure',
-      value: measurement ? `${formatNumber(measurement.pressure)} hPa` : 'No data',
-    },
-    {
-      icon: Battery,
-      label: 'Battery',
-      value: measurement ? `${formatBatteryVolts(measurement.batteryMv)} V` : 'No data',
-    },
-  ];
+  async function removeCurrentNode() {
+    setBusy(true);
+    setActionError('');
+    try {
+      await deleteNode(node.id);
+      refreshRegisteredNodes();
+      navigate('/nodes');
+    } catch (err) {
+      setActionError(err.message);
+      setConfirmRemove(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const profile = node ? nodeProfile(node) : 'weather';
+  const tileIcons = {
+    temperature: Thermometer,
+    humidity: Droplets,
+    pressure: Gauge,
+    co2: Wind,
+    vocIndex: Waves,
+    battery: Battery,
+  };
+  const tiles = measurementTiles(profile, measurement).map((tile) => ({
+    ...tile,
+    icon: tileIcons[tile.id],
+  }));
 
   return (
     <>
@@ -121,7 +131,7 @@ export default function NodeDetailPage() {
               Last measurement: {measurement ? formatReceivedAt(measurement.receivedAt) : 'No measurements yet'}
             </p>
             {reading?.error ? <p className="banner banner-error">{reading.error}</p> : null}
-            <div className="measure-grid">
+            <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid'}>
               {tiles.map((tile) => (
                 <MeasurementTile key={tile.label} icon={tile.icon} label={tile.label} value={tile.value} />
               ))}
@@ -131,6 +141,16 @@ export default function NodeDetailPage() {
                 <button type="button" disabled={busy} onClick={() => setEnabled(true)}>Enable</button>
               ) : (
                 <button type="button" disabled={busy} onClick={() => setEnabled(false)}>Disable</button>
+              )}
+              {node.id === 'central-01' ? null : (
+                <button
+                  type="button"
+                  className="button-danger"
+                  disabled={busy}
+                  onClick={() => setConfirmRemove(true)}
+                >
+                  Remove node
+                </button>
               )}
             </div>
           </section>
@@ -156,6 +176,21 @@ export default function NodeDetailPage() {
 
       {renaming && node ? (
         <RenameNodeDialog node={node} onClose={() => setRenaming(false)} />
+      ) : null}
+
+      {confirmRemove && node ? (
+        <Dialog title={`Remove ${node.name}`} onClose={() => { if (!busy) setConfirmRemove(false); }}>
+          <p>
+            {node.id} will be removed from the active node list. Historical measurements stay stored
+            and can be restored if the same identifier is registered again.
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="button-danger" disabled={busy} onClick={removeCurrentNode}>
+              Remove node
+            </button>
+            <button type="button" disabled={busy} onClick={() => setConfirmRemove(false)}>Cancel</button>
+          </div>
+        </Dialog>
       ) : null}
     </>
   );

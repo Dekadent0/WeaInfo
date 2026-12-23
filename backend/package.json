@@ -11,7 +11,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "db:migrate": "node scripts/migrate.js",
-    "test": "node --test tests/telemetryValidator.test.js tests/measurementQuery.test.js tests/measurementExport.test.js tests/nodeManagement.test.js tests/auth.test.js tests/config.test.js tests/chartSeries.test.js tests/chartApi.test.js",
+    "test": "node --test tests/telemetryValidator.test.js tests/measurementQuery.test.js tests/measurementExport.test.js tests/nodeManagement.test.js tests/auth.test.js tests/config.test.js tests/chartSeries.test.js tests/chartApi.test.js tests/registry.test.js",
     "mqtt:test": "node scripts/mqtt-test-publisher.js"
   },
   "dependencies": {

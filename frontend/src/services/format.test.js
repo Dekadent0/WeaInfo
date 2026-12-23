@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatAxisTime, formatDateTime, formatReceivedAt, formatTime } from './format.js';
+import { formatAxisTime, formatBattery, formatDateTime, formatMetric, formatReceivedAt, formatTime } from './format.js';
 
 test('formats local date and time as DD.MM.YYYY HH:mm:ss', () => {
   const date = new Date(2026, 11, 10, 20, 12, 28);
@@ -13,6 +13,13 @@ test('formats local date and time as DD.MM.YYYY HH:mm:ss', () => {
 test('formats midnight as 00:00:00', () => {
   const date = new Date(2026, 11, 10, 0, 0, 0);
   assert.equal(formatTime(date), '00:00:00');
+});
+
+test('does not replace missing metrics with zero', () => {
+  assert.equal(formatMetric(null, 'hPa'), 'No data');
+  assert.equal(formatMetric(undefined, 'ppm'), 'No data');
+  assert.equal(formatBattery(null), 'No data');
+  assert.equal(formatMetric(0, 'ppm'), '0.00 ppm');
 });
 
 test('renders a UTC instant in the local timezone', () => {

@@ -19,6 +19,8 @@ function row(id, nodeId, iso, values) {
     temperature: values.temperature,
     humidity: values.humidity,
     pressure: values.pressure,
+    co2: values.co2,
+    voc_index: values.voc_index,
   };
 }
 
@@ -40,7 +42,11 @@ function createPool(nodes, rows) {
           ? 'humidity'
           : text.includes('pressure AS value')
             ? 'pressure'
-            : 'temperature';
+            : text.includes('co2 AS value')
+              ? 'co2'
+              : text.includes('voc_index AS value')
+                ? 'voc_index'
+                : 'temperature';
         assert.match(text, new RegExp(`${column} AS value`));
         const [ids, from, to] = params;
         const found = rows
@@ -187,6 +193,49 @@ test('filters nodes, metrics, and rolling time windows', async () => {
   assert.equal(month.chart.nodes[0].name, 'Outdoor sensor');
   assert.deepEqual(month.chart.nodes[0].segments, []);
   assert.equal(month.chart.downsampled, false);
+});
+
+test('charts co2 and skips missing metric values instead of plotting zero', async () => {
+  const mixed = [
+    row('1', 'sensor-02', '2026-12-14T11:00:00.000Z', {
+      temperature: 21, humidity: 50, pressure: null, co2: 931, voc_index: 120,
+    }),
+    row('2', 'sensor-02', '2026-12-14T11:01:00.000Z', {
+      temperature: 21.2, humidity: 51, pressure: null, co2: 940, voc_index: null,
+    }),
+  ];
+  const pool = createPool([
+    ...nodes,
+    node('sensor-02', 'Air node', 60),
+  ], mixed);
+  const co2 = await getMeasurementChart(pool, {
+    nodeIds: 'sensor-02',
+    metric: 'co2',
+    range: '24h',
+  }, NOW);
+  assert.equal(co2.ok, true);
+  assert.equal(co2.chart.unit, 'ppm');
+  assert.deepEqual(
+    co2.chart.nodes[0].segments.flatMap((segment) => segment.points.map((point) => point.value)),
+    [931, 940],
+  );
+
+  const pressure = await getMeasurementChart(pool, {
+    nodeIds: 'sensor-02',
+    metric: 'pressure',
+    range: '24h',
+  }, NOW);
+  assert.deepEqual(pressure.chart.nodes[0].segments, []);
+
+  const voc = await getMeasurementChart(pool, {
+    nodeIds: 'sensor-02',
+    metric: 'vocIndex',
+    range: '24h',
+  }, NOW);
+  assert.deepEqual(
+    voc.chart.nodes[0].segments.flatMap((segment) => segment.points.map((point) => point.value)),
+    [120],
+  );
 });
 
 test('returns an empty chart for a node with no measurements in the window', async () => {

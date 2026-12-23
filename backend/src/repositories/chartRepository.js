@@ -1,10 +1,11 @@
-const METRIC_COLUMNS = new Set(['temperature', 'humidity', 'pressure']);
+const METRIC_COLUMNS = new Set(['temperature', 'humidity', 'pressure', 'co2', 'voc_index']);
 
 export async function listChartNodes(pool, nodeIds) {
   const result = await pool.query(
     `SELECT id, name, applied_interval_s
      FROM sensor_nodes
-     WHERE id = ANY($1::varchar[])`,
+     WHERE id = ANY($1::varchar[])
+       AND removed_at IS NULL`,
     [nodeIds],
   );
   return result.rows.map((row) => ({
@@ -32,6 +33,6 @@ export async function listChartMeasurements(pool, { nodeIds, column, from, to })
     nodeId: row.node_id,
     receivedAt: new Date(row.received_at).toISOString(),
     time: new Date(row.received_at).getTime(),
-    value: Number(row.value),
+    value: row.value == null ? null : Number(row.value),
   }));
 }

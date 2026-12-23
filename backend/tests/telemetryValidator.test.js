@@ -3,7 +3,11 @@ import test from 'node:test';
 import { handleTelemetryMessage } from '../src/mqtt/handler.js';
 import { isNewTelemetryPacket, validateTelemetry } from '../src/mqtt/validator.js';
 
-const KNOWN_NODE_IDS = ['central-01', 'sensor-01'];
+const NODES = [
+  { id: 'central-01', enabled: true, profile: 'weather' },
+  { id: 'sensor-01', enabled: true, profile: 'weather' },
+  { id: 'sensor-02', enabled: true, profile: 'air_quality' },
+];
 
 const centralPayload = {
   nodeId: 'central-01',
@@ -21,8 +25,17 @@ const sensorPayload = {
   batteryMv: 4170,
 };
 
-function validate(topic, payload, knownNodeIds = KNOWN_NODE_IDS) {
-  return validateTelemetry({ topic, payload, knownNodeIds });
+const airQualityPayload = {
+  nodeId: 'sensor-02',
+  temperature: 21.4,
+  humidity: 52.8,
+  co2: 931,
+  vocIndex: 120,
+  batteryMv: 4100,
+};
+
+function validate(topic, payload, nodes = NODES) {
+  return validateTelemetry({ topic, payload, nodes });
 }
 
 test('accepts a valid central node payload', () => {
@@ -32,7 +45,11 @@ test('accepts a valid central node payload', () => {
   );
 
   assert.equal(result.ok, true);
-  assert.deepEqual(result.value, centralPayload);
+  assert.deepEqual(result.value, {
+    ...centralPayload,
+    co2: null,
+    vocIndex: null,
+  });
 });
 
 test('accepts a valid sensor node payload', () => {
@@ -42,7 +59,38 @@ test('accepts a valid sensor node payload', () => {
   );
 
   assert.equal(result.ok, true);
-  assert.deepEqual(result.value, sensorPayload);
+  assert.deepEqual(result.value, {
+    ...sensorPayload,
+    co2: null,
+    vocIndex: null,
+  });
+});
+
+test('accepts a valid air quality payload', () => {
+  const result = validate(
+    'weather/nodes/sensor-02/telemetry',
+    airQualityPayload,
+  );
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value, {
+    nodeId: 'sensor-02',
+    temperature: 21.4,
+    humidity: 52.8,
+    pressure: null,
+    co2: 931,
+    vocIndex: 120,
+    batteryMv: 4100,
+  });
+});
+
+test('accepts air quality telemetry without vocIndex during warm-up', () => {
+  const payload = { ...airQualityPayload };
+  delete payload.vocIndex;
+  const result = validate('weather/nodes/sensor-02/telemetry', payload);
+  assert.equal(result.ok, true);
+  assert.equal(result.value.vocIndex, null);
+  assert.equal(result.value.co2, 931);
+  assert.equal(result.value.pressure, null);
 });
 
 test('rejects invalid JSON', () => {
@@ -57,6 +105,14 @@ test('rejects a payload with a missing required property', () => {
   const result = validate('weather/nodes/central-01/telemetry', incomplete);
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'Missing required property: humidity');
+});
+
+test('rejects air quality telemetry without co2', () => {
+  const incomplete = { ...airQualityPayload };
+  delete incomplete.co2;
+  const result = validate('weather/nodes/sensor-02/telemetry', incomplete);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'Missing required property: co2');
 });
 
 test('rejects incorrect property types', () => {
@@ -105,12 +161,25 @@ test('accepts humidity at the boundaries of 0 and 100', () => {
   assert.equal(saturated.value.humidity, 100);
 });
 
+test('rejects telemetry when the node has been removed', () => {
+  const result = validateTelemetry({
+    topic: 'weather/nodes/sensor-01/telemetry',
+    payload: sensorPayload,
+    nodes: [
+      { id: 'sensor-01', enabled: false, removed: true, profile: 'weather' },
+    ],
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'Node "sensor-01" has been removed');
+});
+
 test('rejects telemetry when the node is disabled', () => {
   const result = validateTelemetry({
     topic: 'weather/nodes/sensor-01/telemetry',
     payload: sensorPayload,
-    knownNodeIds: KNOWN_NODE_IDS,
-    disabledNodeIds: ['sensor-01'],
+    nodes: [
+      { id: 'sensor-01', enabled: false, profile: 'weather' },
+    ],
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'Node "sensor-01" is disabled');
@@ -149,7 +218,12 @@ test('handler rejects malformed messages without throwing', async () => {
   const pool = {
     async query(sql) {
       if (String(sql).includes('FROM sensor_nodes')) {
-        return { rows: [{ id: 'central-01' }, { id: 'sensor-01' }] };
+        return {
+          rows: [
+            { id: 'central-01', enabled: true, profile: 'weather' },
+            { id: 'sensor-01', enabled: true, profile: 'weather' },
+          ],
+        };
       }
       throw new Error(`Unexpected query: ${sql}`);
     },

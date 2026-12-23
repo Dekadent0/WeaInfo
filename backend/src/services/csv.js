@@ -1,4 +1,4 @@
-export const CSV_HEADER = 'timestamp,node_id,temperature,humidity,pressure,battery_mv';
+export const CSV_HEADER = 'timestamp,node_id,temperature,humidity,pressure,co2,voc_index,battery_mv';
 
 export function escapeCsvField(value) {
   const text = value == null ? '' : String(value);
@@ -15,6 +15,8 @@ export function formatCsvRow(row) {
     row.temperature,
     row.humidity,
     row.pressure,
+    row.co2,
+    row.vocIndex,
     row.batteryMv,
   ].map(escapeCsvField).join(',');
 }

@@ -1,4 +1,5 @@
-const REQUIRED_FIELDS = ['nodeId', 'temperature', 'humidity', 'pressure', 'batteryMv'];
+import { profileForNode } from './profiles.js';
+
 const INT4_MIN = -2147483648;
 const INT4_MAX = 2147483647;
 
@@ -49,12 +50,39 @@ function readNumber(data, field, { integer = false } = {}) {
   return { ok: true, value };
 }
 
+function requireFields(data, fields) {
+  for (const field of fields) {
+    if (data[field] === undefined || data[field] === null) {
+      return reject(`Missing required property: ${field}`);
+    }
+  }
+  return { ok: true };
+}
+
+function indexNodes(nodes, knownNodeIds, disabledNodeIds) {
+  if (Array.isArray(nodes)) {
+    return new Map(nodes.map((node) => [node.id, node]));
+  }
+  const disabled = new Set(disabledNodeIds ?? []);
+  return new Map((knownNodeIds ?? []).map((id) => [id, {
+    id,
+    enabled: !disabled.has(id),
+    profile: profileForNode(id),
+  }]));
+}
+
 /**
  * Validates one telemetry payload.
  * Extra JSON properties are ignored so later firmware fields can be added safely.
- * knownNodeIds comes from the database so new seeded nodes are accepted without a code change.
+ * Node profiles come from the database so weather and air-quality payloads stay distinct.
  */
-export function validateTelemetry({ topic, payload, knownNodeIds, disabledNodeIds }) {
+export function validateTelemetry({
+  topic,
+  payload,
+  nodes,
+  knownNodeIds,
+  disabledNodeIds,
+}) {
   const decoded = decodePayload(payload);
   if (!decoded.ok) return decoded;
 
@@ -63,27 +91,11 @@ export function validateTelemetry({ topic, payload, knownNodeIds, disabledNodeId
     return reject('Telemetry payload must be a JSON object');
   }
 
-  for (const field of REQUIRED_FIELDS) {
-    if (data[field] === undefined || data[field] === null) {
-      return reject(`Missing required property: ${field}`);
-    }
-  }
-
   if (typeof data.nodeId !== 'string' || data.nodeId.length === 0) {
+    if (data.nodeId === undefined || data.nodeId === null) {
+      return reject('Missing required property: nodeId');
+    }
     return reject('Invalid type for nodeId');
-  }
-
-  const temperature = readNumber(data, 'temperature');
-  if (!temperature.ok) return temperature;
-  const humidity = readNumber(data, 'humidity');
-  if (!humidity.ok) return humidity;
-  const pressure = readNumber(data, 'pressure');
-  if (!pressure.ok) return pressure;
-  const batteryMv = readNumber(data, 'batteryMv', { integer: true });
-  if (!batteryMv.ok) return batteryMv;
-
-  if (humidity.value < 0 || humidity.value > 100) {
-    return reject('Humidity must be between 0 and 100');
   }
 
   const topicNodeId = nodeIdFromTopic(topic);
@@ -96,21 +108,69 @@ export function validateTelemetry({ topic, payload, knownNodeIds, disabledNodeId
     );
   }
 
-  const disabled = new Set(disabledNodeIds ?? []);
-  if (disabled.has(data.nodeId)) {
+  const registered = indexNodes(nodes, knownNodeIds, disabledNodeIds);
+  const node = registered.get(data.nodeId);
+  if (!node) {
+    return reject(`Unknown node identifier "${data.nodeId}"`);
+  }
+  if (node.removed === true) {
+    return reject(`Node "${data.nodeId}" has been removed`);
+  }
+  if (node.enabled === false) {
     return reject(`Node "${data.nodeId}" is disabled`);
   }
 
-  const known = new Set(knownNodeIds ?? []);
-  if (!known.has(data.nodeId)) {
-    return reject(`Unknown node identifier "${data.nodeId}"`);
+  const profile = profileForNode(node.id, node.profile);
+  if (!profile) {
+    return reject(`Node "${data.nodeId}" has an unsupported profile`);
+  }
+
+  const required = profile === 'air_quality'
+    ? ['temperature', 'humidity', 'co2', 'batteryMv']
+    : ['temperature', 'humidity', 'pressure', 'batteryMv'];
+  const missing = requireFields(data, required);
+  if (!missing.ok) return missing;
+
+  const temperature = readNumber(data, 'temperature');
+  if (!temperature.ok) return temperature;
+  const humidity = readNumber(data, 'humidity');
+  if (!humidity.ok) return humidity;
+  const batteryMv = readNumber(data, 'batteryMv', { integer: true });
+  if (!batteryMv.ok) return batteryMv;
+
+  if (humidity.value < 0 || humidity.value > 100) {
+    return reject('Humidity must be between 0 and 100');
+  }
+
+  let pressure = null;
+  let co2 = null;
+  let vocIndex = null;
+
+  if (profile === 'weather') {
+    const pressureValue = readNumber(data, 'pressure');
+    if (!pressureValue.ok) return pressureValue;
+    pressure = pressureValue.value;
+  } else {
+    const co2Value = readNumber(data, 'co2');
+    if (!co2Value.ok) return co2Value;
+    if (co2Value.value < 0) {
+      return reject('CO2 must be greater than or equal to 0');
+    }
+    co2 = co2Value.value;
+    if (data.vocIndex !== undefined && data.vocIndex !== null) {
+      const vocValue = readNumber(data, 'vocIndex');
+      if (!vocValue.ok) return vocValue;
+      vocIndex = vocValue.value;
+    }
   }
 
   return accept({
     nodeId: data.nodeId,
     temperature: temperature.value,
     humidity: humidity.value,
-    pressure: pressure.value,
+    pressure,
+    co2,
+    vocIndex,
     batteryMv: batteryMv.value,
   });
 }

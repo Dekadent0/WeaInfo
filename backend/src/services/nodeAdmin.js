@@ -1,3 +1,5 @@
+import { isNodeProfile, isRemoteNodeId } from '../mqtt/profiles.js';
+
 const NODE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DEVICE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$/;
 const NAME_MAX = 80;
@@ -24,9 +26,15 @@ export function parseNodeRegistration(body) {
 
   const nodeId = typeof body.nodeId === 'string' ? body.nodeId.trim() : '';
   if (!NODE_ID_PATTERN.test(nodeId)) return invalid('Invalid node identifier.');
+  if (!isRemoteNodeId(nodeId)) {
+    return invalid('Remote node identifiers must be sensor-01 through sensor-99.');
+  }
 
   const deviceType = typeof body.deviceType === 'string' ? body.deviceType.trim() : '';
   if (!DEVICE_TYPE_PATTERN.test(deviceType)) return invalid('Invalid device type.');
+
+  const profile = typeof body.profile === 'string' ? body.profile.trim() : '';
+  if (!isNodeProfile(profile)) return invalid('Select a weather or air_quality profile.');
 
   const name = parseDisplayName(body.name);
   if (!name.ok) return name;
@@ -35,6 +43,7 @@ export function parseNodeRegistration(body) {
     ok: true,
     nodeId,
     deviceType,
+    profile,
     name: name.name,
   };
 }

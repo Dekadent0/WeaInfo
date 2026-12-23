@@ -14,6 +14,8 @@ function exportRow(index, nodeId = 'sensor-01') {
     temperature: index === 1 ? '20.480' : '20.49',
     humidity: '49.62',
     pressure: '1015.08',
+    co2: null,
+    voc_index: null,
     battery_mv: '4170',
   };
 }
@@ -110,11 +112,13 @@ test('keeps numeric text and escapes CSV fields', () => {
     temperature: '20.480',
     humidity: '49.62',
     pressure: '1015.08',
+    co2: null,
+    vocIndex: null,
     batteryMv: '4170',
   });
   assert.equal(
     line,
-    '2026-12-11T18:00:00.123456Z,sensor-01,20.480,49.62,1015.08,4170',
+    '2026-12-11T18:00:00.123456Z,sensor-01,20.480,49.62,1015.08,,,4170',
   );
   assert.equal(escapeCsvField('say "hi", then'), '"say ""hi"", then"');
 });
@@ -129,6 +133,23 @@ test('names the file from the nodes and the UTC range', () => {
   assert.equal(
     buildExportFilename({ nodeIds: ['sensor-01'], from: null, to: null }),
     'weainfo-sensor-01-all-times.csv',
+  );
+});
+
+test('exports missing air quality metrics as empty CSV fields', () => {
+  const line = formatCsvRow({
+    timestamp: '2026-12-11T18:00:00.123456Z',
+    nodeId: 'sensor-02',
+    temperature: '21.4',
+    humidity: '52.8',
+    pressure: null,
+    co2: '931',
+    vocIndex: null,
+    batteryMv: '4100',
+  });
+  assert.equal(
+    line,
+    '2026-12-11T18:00:00.123456Z,sensor-02,21.4,52.8,,931,,4100',
   );
 });
 
@@ -152,9 +173,9 @@ test('exports one node in chronological order with full numeric text', async () 
     assert.match(response.headers['content-disposition'], /attachment; filename="weainfo-sensor-01-all-times.csv"/);
     const lines = response.body.trim().split('\n');
     assert.deepEqual(lines, [
-      'timestamp,node_id,temperature,humidity,pressure,battery_mv',
-      '2026-01-01T00:00:00.000001Z,sensor-01,20.480,49.62,1015.08,4170',
-      '2026-01-01T00:00:00.000002Z,sensor-01,20.49,49.62,1015.08,4170',
+      'timestamp,node_id,temperature,humidity,pressure,co2,voc_index,battery_mv',
+      '2026-01-01T00:00:00.000001Z,sensor-01,20.480,49.62,1015.08,,,4170',
+      '2026-01-01T00:00:00.000002Z,sensor-01,20.49,49.62,1015.08,,,4170',
     ]);
     const dataQuery = pool.queries.find((entry) => entry.sql.includes('ORDER BY received_at ASC'));
     assert.ok(dataQuery);

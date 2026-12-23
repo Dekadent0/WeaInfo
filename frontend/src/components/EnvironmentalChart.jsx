@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Droplets, Gauge, LineChart as LineChartIcon, Thermometer } from 'lucide-react';
+import { Droplets, Gauge, LineChart as LineChartIcon, Thermometer, Waves, Wind } from 'lucide-react';
 import {
   CartesianGrid,
   Legend,
@@ -11,7 +11,8 @@ import {
   YAxis,
 } from 'recharts';
 import { useChartData } from '../hooks/useChartData.js';
-import { formatNumber, formatReceivedAt } from '../services/format.js';
+import { formatReceivedAt } from '../services/format.js';
+import { formatQuantity, nodesForChartMetric, chartMetricsForProfile } from '../services/measurements.js';
 import { nodeLineColor } from '../services/nodeLayout.js';
 import {
   CHART_METRICS,
@@ -29,9 +30,16 @@ const ICONS = {
   temperature: Thermometer,
   humidity: Droplets,
   pressure: Gauge,
+  co2: Wind,
+  vocIndex: Waves,
 };
 
-function ReadingTooltip({ active, payload, unit }) {
+function formatChartValue(value, metric) {
+  const integer = metric === 'co2' || metric === 'vocIndex';
+  return formatQuantity(value, { integer });
+}
+
+function ReadingTooltip({ active, payload, unit, metric }) {
   if (!active || !payload || payload.length === 0) return null;
   const rows = payload.filter((item) => item?.payload && Number.isFinite(item.payload.value));
   if (rows.length === 0) return null;
@@ -44,7 +52,7 @@ function ReadingTooltip({ active, payload, unit }) {
           <div key={`${point.name}-${point.id}`}>
             <p className="chart-tooltip-name" style={{ color: item.color }}>{point.name}</p>
             <p>{formatReceivedAt(point.receivedAt)}</p>
-            <p>{formatNumber(point.value)} {unit}</p>
+            <p>{formatChartValue(point.value, metric) ?? 'No data'}{unit ? ` ${unit}` : ''}</p>
           </div>
         );
       })}
@@ -86,28 +94,35 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
   const [picked, setPicked] = useState([]);
   const shownRef = useRef(null);
 
-  const enabledIds = nodes.filter((node) => node.enabled !== false).map((node) => node.id);
-  const knownIds = new Set(nodes.map((node) => node.id));
+  const availableMetrics = singleNode
+    ? chartMetricsForProfile(CHART_METRICS, nodes[0]?.profile)
+    : CHART_METRICS;
+  const activeMetric = availableMetrics.some((entry) => entry.id === metric)
+    ? metric
+    : (availableMetrics[0]?.id ?? 'temperature');
+  const compatibleNodes = nodesForChartMetric(nodes, activeMetric);
+  const enabledIds = compatibleNodes.filter((node) => node.enabled !== false).map((node) => node.id);
+  const knownIds = new Set(compatibleNodes.map((node) => node.id));
   const pickedIds = touched ? picked.filter((id) => knownIds.has(id)) : enabledIds;
-  const selectedIds = nodes
+  const selectedIds = compatibleNodes
     .map((node) => node.id)
     .filter((id) => (singleNode ? true : pickedIds.includes(id)));
 
   const chart = useChartData({
     nodeIds: selectedIds,
-    metric,
+    metric: activeMetric,
     range,
     enabled: selectedIds.length > 0,
   });
 
   const matches = chart.data
-    && chart.data.metric === metric
+    && chart.data.metric === activeMetric
     && chart.data.range === range
     && selectionKey(chart.data.nodes.map((node) => node.id)) === selectionKey(selectedIds);
   if (matches) shownRef.current = chart.data;
   const shown = matches ? chart.data : shownRef.current;
 
-  const metricInfo = CHART_METRICS.find((entry) => entry.id === metric) ?? CHART_METRICS[0];
+  const metricInfo = availableMetrics.find((entry) => entry.id === activeMetric) ?? CHART_METRICS[0];
   const window = shown && shown.range === range
     ? { from: new Date(shown.from).getTime(), to: new Date(shown.to).getTime() }
     : chartWindow(range);
@@ -128,7 +143,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
     .map((point) => point.value));
   const hasPoints = values.some((value) => Number.isFinite(value));
   const waitingForThisView = Boolean(shown && !matches);
-  const unit = shown?.unit ?? metricInfo.unit;
+  const unit = metricInfo.unit;
 
   function toggleNode(id) {
     setPicked(toggleNodeSelection(selectedIds, id));
@@ -136,8 +151,14 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
   }
 
   function selectAll() {
-    setPicked(nodes.map((node) => node.id));
+    setPicked(compatibleNodes.map((node) => node.id));
     setTouched(true);
+  }
+
+  function selectMetric(next) {
+    setMetric(next);
+    setTouched(false);
+    setPicked([]);
   }
 
   return (
@@ -148,18 +169,18 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
             <LineChartIcon size={18} aria-hidden="true" />
             {metricInfo.label}
           </h2>
-          <p>{metricDescription(metric, singleNode)}</p>
+          <p>{metricDescription(activeMetric, singleNode)}</p>
         </div>
         <div className="chart-tabs" role="tablist" aria-label="Chart measurement">
-          {CHART_METRICS.map((entry) => {
+          {availableMetrics.map((entry) => {
             const Icon = ICONS[entry.id];
             return (
               <button
                 key={entry.id}
                 type="button"
                 role="tab"
-                aria-selected={metric === entry.id}
-                onClick={() => setMetric(entry.id)}
+                aria-selected={activeMetric === entry.id}
+                onClick={() => selectMetric(entry.id)}
               >
                 <Icon size={15} aria-hidden="true" />
                 {entry.label}
@@ -210,12 +231,15 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
                   domain={chartYDomain(values)}
                   width={92}
                   allowDataOverflow
-                  tickFormatter={(value) => `${formatNumber(value)} ${unit}`}
+                  tickFormatter={(value) => {
+                    const formatted = formatChartValue(value, activeMetric) ?? '';
+                    return unit ? `${formatted} ${unit}` : formatted;
+                  }}
                   tick={{ fill: '#667085', fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                 />
-                <Tooltip content={<ReadingTooltip unit={unit} />} />
+                <Tooltip content={<ReadingTooltip unit={unit} metric={activeMetric} />} />
                 {singleNode ? <Legend wrapperStyle={{ fontSize: 14, paddingTop: 8 }} /> : null}
                 {plotted.map((entry) => (
                   <Line
@@ -247,7 +271,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
       ) : null}
       {singleNode ? null : (
         <ChartNodeLegend
-          nodes={nodes}
+          nodes={compatibleNodes}
           selectedIds={selectedIds}
           onToggle={toggleNode}
           onSelectAll={selectAll}

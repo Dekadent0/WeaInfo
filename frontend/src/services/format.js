@@ -62,11 +62,28 @@ export function formatDateTime(date) {
 }
 
 export function formatNumber(value) {
-  return Number(value).toFixed(2);
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return number.toFixed(2);
+}
+
+export function formatMetric(value, unit) {
+  const formatted = formatNumber(value);
+  if (formatted == null) return 'No data';
+  return unit ? `${formatted} ${unit}` : formatted;
 }
 
 export function formatBatteryVolts(batteryMv) {
-  return (batteryMv / 1000).toFixed(2);
+  if (batteryMv == null || batteryMv === '') return null;
+  const number = Number(batteryMv);
+  if (!Number.isFinite(number)) return null;
+  return (number / 1000).toFixed(2);
+}
+
+export function formatBattery(batteryMv) {
+  const formatted = formatBatteryVolts(batteryMv);
+  return formatted == null ? 'No data' : `${formatted} V`;
 }
 
 export function formatReceivedAt(iso) {

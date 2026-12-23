@@ -15,6 +15,18 @@ import {
   setPublishFailed,
 } from '../repositories/configRepository.js';
 
+export async function clearRetainedConfigCommand(mqtt, nodeId) {
+  if (!isConfigurableNode(nodeId) || !mqtt?.publish) return { cleared: false };
+  if (mqtt.isConnected && !mqtt.isConnected()) return { cleared: false };
+  try {
+    await mqtt.publish(configCommandTopic(nodeId), '', { qos: 1, retain: true });
+    return { cleared: true };
+  } catch (err) {
+    console.error(`Failed to clear retained configuration for ${nodeId}: ${err.message}`);
+    return { cleared: false, reason: err.message };
+  }
+}
+
 const publishQueues = new Map();
 
 export function deriveConfigStatus(node) {
@@ -59,7 +71,7 @@ function enqueuePublish(nodeId, work) {
 
 export async function getNodeConfig(pool, nodeId) {
   const node = await getConfigRow(pool, nodeId);
-  if (!node) return failure(404, 'Node not found');
+  if (!node || node.removed) return failure(404, 'Node not found');
   return { ok: true, config: presentConfig(node) };
 }
 
@@ -74,6 +86,7 @@ export async function ingestConfigState(pool, { topic, payload, receivedAt = new
   return withTransaction(pool, async (client) => {
     const node = await lockConfigRow(client, nodeId);
     if (!node) return { ok: false, reason: `Unknown node identifier "${nodeId}"` };
+    if (node.removed) return { ok: false, reason: `Node "${nodeId}" has been removed` };
     if (node.appliedRevision != null && revision < node.appliedRevision) {
       return { ok: true, ignored: 'older' };
     }
@@ -105,6 +118,7 @@ export async function ingestConfigSet(pool, { topic, payload, receivedAt = new D
   return withTransaction(pool, async (client) => {
     const node = await lockConfigRow(client, nodeId);
     if (!node) return { ok: false, reason: `Unknown node identifier "${nodeId}"` };
+    if (node.removed) return { ok: false, reason: `Node "${nodeId}" has been removed` };
     if (node.appliedRevision != null && revision < node.appliedRevision) {
       return { ok: true, ignored: 'older' };
     }
@@ -155,7 +169,7 @@ export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, re
 export async function requestSamplingInterval(pool, mqtt, nodeId, intervalSec) {
   const decision = await withTransaction(pool, async (client) => {
     const node = await lockConfigRow(client, nodeId);
-    if (!node) return failure(404, 'Node not found');
+    if (!node || node.removed) return failure(404, 'Node not found');
     if (!isConfigurableNode(nodeId)) {
       return failure(409, 'Remote configuration is not supported for this node.');
     }
