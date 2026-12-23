@@ -2,7 +2,7 @@ const METRIC_COLUMNS = new Set(['temperature', 'humidity', 'pressure', 'co2', 'v
 
 export async function listChartNodes(pool, nodeIds) {
   const result = await pool.query(
-    `SELECT id, name, applied_interval_s
+    `SELECT id, name, applied_interval_s, applied_sampling_mode
      FROM sensor_nodes
      WHERE id = ANY($1::varchar[])
        AND removed_at IS NULL`,
@@ -12,6 +12,9 @@ export async function listChartNodes(pool, nodeIds) {
     id: row.id,
     name: row.name,
     appliedIntervalSec: Number.isInteger(row.applied_interval_s) ? row.applied_interval_s : null,
+    appliedSamplingMode: row.applied_interval_s == null
+      ? null
+      : (row.applied_sampling_mode || 'fixed'),
   }));
 }
 

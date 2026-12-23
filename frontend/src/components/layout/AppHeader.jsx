@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, ChevronDown, CircleHelp, Cloud, Menu, UserRound } from 'lucide-react';
+import { ChevronDown, Cloud, Menu, UserRound } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { accountProfile } from '../../services/authGate.js';
-
-const PLACEHOLDERS = {
-  notifications: 'Notifications are not available in this version.',
-  help: 'Help is not available in this version.',
-};
 
 export default function AppHeader({ navOpen, onToggleNav }) {
   const [menu, setMenu] = useState(null);
@@ -54,32 +49,6 @@ export default function AppHeader({ navOpen, onToggleNav }) {
         </Link>
       </div>
       <div className="header-tools">
-        <div className="header-menu">
-          <button
-            type="button"
-            aria-label="Notifications"
-            aria-expanded={menu === 'notifications'}
-            onClick={() => toggleMenu('notifications')}
-          >
-            <Bell size={18} />
-          </button>
-          {menu === 'notifications' ? (
-            <p className="header-popover" role="status">{PLACEHOLDERS.notifications}</p>
-          ) : null}
-        </div>
-        <div className="header-menu">
-          <button
-            type="button"
-            aria-label="Help"
-            aria-expanded={menu === 'help'}
-            onClick={() => toggleMenu('help')}
-          >
-            <CircleHelp size={18} />
-          </button>
-          {menu === 'help' ? (
-            <p className="header-popover" role="status">{PLACEHOLDERS.help}</p>
-          ) : null}
-        </div>
         <div className="header-menu">
           <button
             type="button"

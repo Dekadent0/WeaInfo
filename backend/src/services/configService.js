@@ -7,6 +7,11 @@ import {
   validateConfigState,
 } from '../mqtt/configMessage.js';
 import {
+  presentCapabilities,
+  validateReportedConfig,
+  validateRequestedConfig,
+} from '../mqtt/samplingCapabilities.js';
+import {
   getConfigRow,
   lockConfigRow,
   markConfigConflict,
@@ -29,6 +34,16 @@ export async function clearRetainedConfigCommand(mqtt, nodeId) {
 
 const publishQueues = new Map();
 
+function normalizedMode(mode) {
+  return mode ?? 'fixed';
+}
+
+function configsMatch(node) {
+  return node.desiredRevision === node.appliedRevision
+    && node.desiredIntervalSec === node.appliedIntervalSec
+    && normalizedMode(node.desiredSamplingMode) === normalizedMode(node.appliedSamplingMode);
+}
+
 export function deriveConfigStatus(node) {
   if (!node || !isConfigurableNode(node.id)) return 'unsupported';
   if (node.conflict) return 'conflict';
@@ -36,6 +51,13 @@ export function deriveConfigStatus(node) {
   const pending = node.desiredRevision != null && node.desiredRevision > node.appliedRevision;
   if (node.publishFailed && pending) return 'publish_failed';
   if (pending) return 'pending';
+  if (
+    node.desiredRevision != null
+    && node.desiredRevision === node.appliedRevision
+    && !configsMatch(node)
+  ) {
+    return 'conflict';
+  }
   return 'synchronized';
 }
 
@@ -43,8 +65,11 @@ export function presentConfig(node) {
   const supported = Boolean(node && isConfigurableNode(node.id));
   return {
     supported,
+    capabilities: supported ? presentCapabilities(node.id) : null,
     desiredIntervalSec: supported ? node.desiredIntervalSec : null,
     appliedIntervalSec: supported ? node.appliedIntervalSec : null,
+    desiredSamplingMode: supported ? node.desiredSamplingMode : null,
+    appliedSamplingMode: supported ? node.appliedSamplingMode : null,
     desiredRevision: supported ? node.desiredRevision : null,
     appliedRevision: supported ? node.appliedRevision : null,
     status: deriveConfigStatus(node),
@@ -69,6 +94,10 @@ function enqueuePublish(nodeId, work) {
   return run;
 }
 
+function sameConfig(leftInterval, leftMode, rightInterval, rightMode) {
+  return leftInterval === rightInterval && normalizedMode(leftMode) === normalizedMode(rightMode);
+}
+
 export async function getNodeConfig(pool, nodeId) {
   const node = await getConfigRow(pool, nodeId);
   if (!node || node.removed) return failure(404, 'Node not found');
@@ -78,10 +107,9 @@ export async function getNodeConfig(pool, nodeId) {
 export async function ingestConfigState(pool, { topic, payload, receivedAt = new Date() }) {
   const parsed = validateConfigState({ topic, payload });
   if (!parsed.ok) return parsed;
-  const { nodeId, intervalSec, revision } = parsed.value;
-  if (!isConfigurableNode(nodeId)) {
-    return { ok: false, reason: `Configuration is not supported for "${nodeId}"` };
-  }
+  const { nodeId, intervalSec, samplingMode, revision } = parsed.value;
+  const reported = validateReportedConfig(nodeId, { intervalSec, samplingMode, revision });
+  if (!reported.ok) return reported;
 
   return withTransaction(pool, async (client) => {
     const node = await lockConfigRow(client, nodeId);
@@ -91,14 +119,18 @@ export async function ingestConfigState(pool, { topic, payload, receivedAt = new
       return { ok: true, ignored: 'older' };
     }
     if (node.appliedRevision === revision) {
-      if (node.appliedIntervalSec === intervalSec) return { ok: true, ignored: 'duplicate' };
+      if (sameConfig(node.appliedIntervalSec, node.appliedSamplingMode, intervalSec, samplingMode)) {
+        return { ok: true, ignored: 'duplicate' };
+      }
       await markConfigConflict(client, nodeId);
       return { ok: true, conflict: true };
     }
-    const clearPublishFailure = node.desiredRevision === revision && node.desiredIntervalSec === intervalSec;
+    const clearPublishFailure = node.desiredRevision === revision
+      && sameConfig(node.desiredIntervalSec, node.desiredSamplingMode, intervalSec, samplingMode);
     const saved = await saveAppliedConfig(client, {
       nodeId,
       intervalSec,
+      samplingMode,
       revision,
       confirmedAt: receivedAt,
       clearPublishFailure,
@@ -110,10 +142,9 @@ export async function ingestConfigState(pool, { topic, payload, receivedAt = new
 export async function ingestConfigSet(pool, { topic, payload, receivedAt = new Date() }) {
   const parsed = validateConfigSet({ topic, payload });
   if (!parsed.ok) return parsed;
-  const { nodeId, intervalSec, revision } = parsed.value;
-  if (!isConfigurableNode(nodeId)) {
-    return { ok: false, reason: `Configuration is not supported for "${nodeId}"` };
-  }
+  const { nodeId, intervalSec, samplingMode, revision } = parsed.value;
+  const requested = validateRequestedConfig(nodeId, { intervalSec, samplingMode });
+  if (!requested.ok) return { ok: false, reason: requested.error };
 
   return withTransaction(pool, async (client) => {
     const node = await lockConfigRow(client, nodeId);
@@ -127,13 +158,16 @@ export async function ingestConfigSet(pool, { topic, payload, receivedAt = new D
       return { ok: true, ignored: 'older-request' };
     }
     if (node.desiredRevision === revision) {
-      if (node.desiredIntervalSec === intervalSec) return { ok: true, ignored: 'duplicate' };
+      if (sameConfig(node.desiredIntervalSec, node.desiredSamplingMode, intervalSec, samplingMode)) {
+        return { ok: true, ignored: 'duplicate' };
+      }
       await markConfigConflict(client, nodeId);
       return { ok: true, conflict: true };
     }
     const saved = await saveDesiredConfig(client, {
       nodeId,
       intervalSec,
+      samplingMode,
       revision,
       updatedAt: receivedAt,
     });
@@ -141,9 +175,14 @@ export async function ingestConfigSet(pool, { topic, payload, receivedAt = new D
   });
 }
 
-export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, revision }) {
+export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, samplingMode, revision }) {
   const current = await getConfigRow(pool, nodeId);
-  if (!current || current.desiredRevision !== revision || current.desiredIntervalSec !== intervalSec) {
+  if (
+    !current
+    || current.desiredRevision !== revision
+    || current.desiredIntervalSec !== intervalSec
+    || normalizedMode(current.desiredSamplingMode) !== normalizedMode(samplingMode)
+  ) {
     return { skipped: true };
   }
   if (!mqtt?.isConnected?.()) {
@@ -153,7 +192,7 @@ export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, re
   try {
     await mqtt.publish(
       configCommandTopic(nodeId),
-      JSON.stringify({ samplingIntervalSec: intervalSec, revision }),
+      JSON.stringify({ samplingIntervalSec: intervalSec, samplingMode, revision }),
       { qos: 1, retain: true },
     );
   } catch (err) {
@@ -166,13 +205,18 @@ export async function publishConfigCommand(pool, mqtt, { nodeId, intervalSec, re
   return { published: true };
 }
 
-export async function requestSamplingInterval(pool, mqtt, nodeId, intervalSec) {
+export async function requestSamplingInterval(pool, mqtt, nodeId, request) {
+  const intervalSec = typeof request === 'number' ? request : request?.intervalSec;
+  const samplingMode = typeof request === 'number' ? 'fixed' : (request?.samplingMode ?? 'fixed');
+
   const decision = await withTransaction(pool, async (client) => {
     const node = await lockConfigRow(client, nodeId);
     if (!node || node.removed) return failure(404, 'Node not found');
     if (!isConfigurableNode(nodeId)) {
       return failure(409, 'Remote configuration is not supported for this node.');
     }
+    const allowed = validateRequestedConfig(nodeId, { intervalSec, samplingMode });
+    if (!allowed.ok) return failure(400, allowed.error);
     if (!node.enabled) return failure(409, 'This node is disabled.');
     if (node.appliedIntervalSec == null || node.appliedRevision == null) {
       return failure(409, 'The applied configuration is not known yet.');
@@ -180,13 +224,22 @@ export async function requestSamplingInterval(pool, mqtt, nodeId, intervalSec) {
 
     const samePending = node.desiredRevision != null
       && node.desiredRevision > node.appliedRevision
-      && node.desiredIntervalSec === intervalSec;
+      && sameConfig(node.desiredIntervalSec, node.desiredSamplingMode, intervalSec, samplingMode);
     if (samePending) {
-      return { ok: true, action: 'republish', intervalSec, revision: node.desiredRevision };
+      return {
+        ok: true,
+        action: 'republish',
+        intervalSec,
+        samplingMode,
+        revision: node.desiredRevision,
+      };
     }
 
     const nothingNewer = node.desiredRevision == null || node.desiredRevision <= node.appliedRevision;
-    if (nothingNewer && node.appliedIntervalSec === intervalSec) {
+    if (
+      nothingNewer
+      && sameConfig(node.appliedIntervalSec, node.appliedSamplingMode, intervalSec, samplingMode)
+    ) {
       return { ok: true, action: 'unchanged' };
     }
 
@@ -197,10 +250,11 @@ export async function requestSamplingInterval(pool, mqtt, nodeId, intervalSec) {
     await saveDesiredConfig(client, {
       nodeId,
       intervalSec,
+      samplingMode,
       revision,
       updatedAt: new Date(),
     });
-    return { ok: true, action: 'publish', intervalSec, revision };
+    return { ok: true, action: 'publish', intervalSec, samplingMode, revision };
   });
 
   if (!decision.ok || decision.action === 'unchanged') {
@@ -212,6 +266,7 @@ export async function requestSamplingInterval(pool, mqtt, nodeId, intervalSec) {
   await enqueuePublish(nodeId, () => publishConfigCommand(pool, mqtt, {
     nodeId,
     intervalSec: decision.intervalSec,
+    samplingMode: decision.samplingMode,
     revision: decision.revision,
   }));
   const node = await getConfigRow(pool, nodeId);

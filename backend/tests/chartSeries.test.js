@@ -77,17 +77,39 @@ test('keeps an isolated measurement as its own segment', () => {
   assert.deepEqual(chart.segments[1].map((point) => point.id), ['90']);
 });
 
-test('falls back to 60 seconds when the applied interval is unknown', () => {
+test('uses a conservative 300 second cadence when the applied configuration is unknown', () => {
   const start = Date.parse('2026-12-14T00:00:00.000Z');
   const first = { id: '1', time: start, receivedAt: new Date(start).toISOString(), value: 1 };
-  const second = {
+  const nearby = {
     id: '2',
     time: start + 10 * 60 * 1000,
     receivedAt: new Date(start + 10 * 60 * 1000).toISOString(),
     value: 2,
   };
-  const chart = buildNodeChart([first, second], null);
-  assert.equal(chart.segments.length, 2);
+  const later = {
+    id: '3',
+    time: start + 30 * 60 * 1000,
+    receivedAt: new Date(start + 30 * 60 * 1000).toISOString(),
+    value: 3,
+  };
+  const continuous = buildNodeChart([first, nearby], null);
+  assert.equal(continuous.segments.length, 1);
+  const broken = buildNodeChart([first, later], null);
+  assert.equal(broken.segments.length, 2);
+});
+
+test('does not treat valid adaptive intervals as chart gaps', () => {
+  const start = Date.parse('2026-12-14T00:00:00.000Z');
+  const adaptive = buildNodeChart(at(start, 300_000, 8, () => 10), 60, {
+    samplingMode: 'adaptive_energy',
+  });
+  assert.equal(adaptive.segments.length, 1);
+
+  const before = at(start, 60_000, 6, () => 20);
+  const afterStart = before[before.length - 1].time + 20 * 60 * 1000;
+  const after = at(afterStart, 60_000, 6, () => 21, 40);
+  const outage = buildNodeChart([...before, ...after], 60, { samplingMode: 'adaptive_energy' });
+  assert.equal(outage.segments.length, 2);
 });
 
 test('downsamples inside continuous segments and keeps gaps and extrema', () => {

@@ -12,7 +12,7 @@ import { useStationDashboard } from '../hooks/useDashboardData.js';
 import { refreshRegisteredNodes, useNodes } from '../hooks/useNodes.js';
 import { deleteNode, updateNode } from '../services/api.js';
 import { formatReceivedAt, nodePresence } from '../services/format.js';
-import { measurementTiles, nodeProfile } from '../services/measurements.js';
+import { measurementTiles, nodeProfile, profileLabel } from '../services/measurements.js';
 import { nodeLineColor, orderNodesForDashboard } from '../services/nodeLayout.js';
 
 export default function NodeDetailPage() {
@@ -24,6 +24,7 @@ export default function NodeDetailPage() {
   const nodeConfig = useNodeConfig(node?.id);
   const [renaming, setRenaming] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmDisable, setConfirmDisable] = useState(false);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -38,6 +39,7 @@ export default function NodeDetailPage() {
       enabled: node.enabled !== false,
       lastSeen: measurement?.receivedAt ?? node.lastSeen,
       appliedIntervalSec: node.appliedIntervalSec,
+      appliedSamplingMode: node.appliedSamplingMode,
       now,
     })
     : 'nodata';
@@ -48,6 +50,7 @@ export default function NodeDetailPage() {
     try {
       await updateNode(node.id, { enabled });
       refreshRegisteredNodes();
+      setConfirmDisable(false);
     } catch (err) {
       setActionError(err.message);
     } finally {
@@ -112,7 +115,7 @@ export default function NodeDetailPage() {
                 <Pencil size={18} />
               </button>
             </h1>
-            <p>{node.id} · {node.deviceType}</p>
+            <p>{node.id} · {node.deviceType} · {profileLabel(profile)}</p>
           </header>
 
           <section className="surface-card node-card">
@@ -131,16 +134,22 @@ export default function NodeDetailPage() {
               Last measurement: {measurement ? formatReceivedAt(measurement.receivedAt) : 'No measurements yet'}
             </p>
             {reading?.error ? <p className="banner banner-error">{reading.error}</p> : null}
-            <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid'}>
+            <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid measure-grid-weather'}>
               {tiles.map((tile) => (
-                <MeasurementTile key={tile.label} icon={tile.icon} label={tile.label} value={tile.value} />
+                <MeasurementTile
+                  key={tile.id}
+                  icon={tile.icon}
+                  label={tile.label}
+                  value={tile.value}
+                  title={tile.title}
+                />
               ))}
             </div>
             <div className="node-actions">
               {node.enabled === false ? (
                 <button type="button" disabled={busy} onClick={() => setEnabled(true)}>Enable</button>
               ) : (
-                <button type="button" disabled={busy} onClick={() => setEnabled(false)}>Disable</button>
+                <button type="button" disabled={busy} onClick={() => setConfirmDisable(true)}>Disable</button>
               )}
               {node.id === 'central-01' ? null : (
                 <button
@@ -176,6 +185,20 @@ export default function NodeDetailPage() {
 
       {renaming && node ? (
         <RenameNodeDialog node={node} onClose={() => setRenaming(false)} />
+      ) : null}
+
+      {confirmDisable && node ? (
+        <Dialog title={`Disable ${node.name}`} onClose={() => { if (!busy) setConfirmDisable(false); }}>
+          <p>
+            New measurements from {node.id} will be rejected. Readings already stored stay available.
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="button-primary" disabled={busy} onClick={() => setEnabled(false)}>
+              Disable
+            </button>
+            <button type="button" disabled={busy} onClick={() => setConfirmDisable(false)}>Cancel</button>
+          </div>
+        </Dialog>
       ) : null}
 
       {confirmRemove && node ? (

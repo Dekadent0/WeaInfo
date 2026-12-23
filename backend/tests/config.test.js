@@ -18,6 +18,8 @@ function node(values) {
     removed_at: values.removedAt ?? null,
     desired_interval_s: values.desiredIntervalSec ?? null,
     applied_interval_s: values.appliedIntervalSec ?? null,
+    desired_sampling_mode: values.desiredSamplingMode ?? (values.desiredIntervalSec == null ? null : 'fixed'),
+    applied_sampling_mode: values.appliedSamplingMode ?? (values.appliedIntervalSec == null ? null : 'fixed'),
     config_revision: values.desiredRevision ?? null,
     applied_revision: values.appliedRevision ?? null,
     config_updated_at: values.updatedAt ?? null,
@@ -42,8 +44,9 @@ function createConfigPool(initial) {
     if (sql.includes('desired_interval_s = $2')) {
       const found = nodes.get(params[0]);
       found.desired_interval_s = params[1];
-      found.config_revision = params[2];
-      found.config_updated_at = params[3];
+      found.desired_sampling_mode = params[2];
+      found.config_revision = params[3];
+      found.config_updated_at = params[4];
       found.config_conflict = false;
       found.config_publish_failed = false;
       return { rows: [found], rowCount: 1 };
@@ -51,10 +54,11 @@ function createConfigPool(initial) {
     if (sql.includes('applied_interval_s = $2')) {
       const found = nodes.get(params[0]);
       found.applied_interval_s = params[1];
-      found.applied_revision = params[2];
-      found.config_confirmed_at = params[3];
+      found.applied_sampling_mode = params[2];
+      found.applied_revision = params[3];
+      found.config_confirmed_at = params[4];
       found.config_conflict = false;
-      if (params[4] === true) found.config_publish_failed = false;
+      if (params[5] === true) found.config_publish_failed = false;
       assert.equal(sql.includes('last_seen'), false);
       return { rows: [found], rowCount: 1 };
     }
@@ -122,6 +126,9 @@ test('rejects invalid sampling intervals and accepts the firmware range', () => 
   assert.match(parseSamplingRequest({ samplingIntervalSec: 15, revision: 2 }).error, /revision/);
   assert.equal(parseSamplingRequest({ samplingIntervalSec: 5 }).intervalSec, 5);
   assert.equal(parseSamplingRequest({ samplingIntervalSec: 3600 }).intervalSec, 3600);
+  assert.equal(parseSamplingRequest({ samplingIntervalSec: 60 }).samplingMode, 'fixed');
+  assert.equal(parseSamplingRequest({ samplingIntervalSec: 60, samplingMode: 'adaptive_energy' }).samplingMode, 'adaptive_energy');
+  assert.equal(parseSamplingRequest({ samplingIntervalSec: 60, samplingMode: 'adaptive_precision' }).ok, false);
 
   const zero = validateConfigState({
     topic: stateTopic,
@@ -133,6 +140,13 @@ test('rejects invalid sampling intervals and accepts the firmware range', () => 
     payload: { samplingIntervalSec: 60, revision: 0, status: 'applied' },
   });
   assert.equal(factory.ok, true);
+  assert.equal(factory.value.samplingMode, 'fixed');
+  const legacy = validateConfigState({
+    topic: stateTopic,
+    payload: { samplingIntervalSec: 30, revision: 4, status: 'applied' },
+  });
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.value.samplingMode, 'fixed');
   assert.equal(validateConfigState({
     topic: stateTopic,
     payload: { samplingIntervalSec: 15, revision: 3, status: 'pending' },
@@ -220,7 +234,7 @@ test('publishes a retained command with the next revision and can retry the same
   assert.equal(mqtt.publishes.length, 1);
   assert.deepEqual(mqtt.publishes[0], {
     topic: setTopic,
-    payload: { samplingIntervalSec: 15, revision: 5 },
+    payload: { samplingIntervalSec: 15, samplingMode: 'fixed', revision: 5 },
     options: { qos: 1, retain: true },
   });
 
@@ -269,6 +283,7 @@ test('allocates distinct revisions for concurrent requests and skips a stale pub
   const skipped = await publishConfigCommand(pool, mqtt, {
     nodeId: 'central-01',
     intervalSec: 15,
+    samplingMode: 'fixed',
     revision: 5,
   });
   assert.equal(skipped.skipped, true);
@@ -280,11 +295,14 @@ test('rejects configuration changes for disabled, unsupported, and unknown nodes
     { id: 'sensor-01', enabled: false, appliedIntervalSec: 60, appliedRevision: 1 },
     { id: 'sensor-02', appliedIntervalSec: 60, appliedRevision: 1 },
     { id: 'central-01', appliedIntervalSec: null, appliedRevision: null },
+    { id: 'garden-01', appliedIntervalSec: 60, appliedRevision: 1 },
   ]);
   const mqtt = createMqtt();
   const disabled = await requestSamplingInterval(pool, mqtt, 'sensor-01', 15);
   assert.equal(disabled.status, 409);
-  const unsupported = await requestSamplingInterval(pool, mqtt, 'sensor-02', 15);
+  const tooFast = await requestSamplingInterval(pool, mqtt, 'sensor-02', 15);
+  assert.equal(tooFast.status, 400);
+  const unsupported = await requestSamplingInterval(pool, mqtt, 'garden-01', 15);
   assert.equal(unsupported.status, 409);
   const unknown = await requestSamplingInterval(pool, mqtt, 'central-01', 15);
   assert.equal(unknown.status, 409);
@@ -382,4 +400,209 @@ test('keeps telemetry ingestion separate from retained configuration messages', 
   });
   assert.equal(stored.stored, true);
   assert.equal(queries.some((sql) => sql.includes('desired_interval_s')), false);
+});
+
+test('accepts adaptive requests for sensor-01 and rejects precision requests', async () => {
+  const pool = createConfigPool([{
+    id: 'sensor-01',
+    appliedIntervalSec: 60,
+    appliedRevision: 4,
+  }]);
+  const mqtt = createMqtt();
+  const precision = await requestSamplingInterval(pool, mqtt, 'sensor-01', {
+    intervalSec: 60,
+    samplingMode: 'adaptive_precision',
+  });
+  assert.equal(precision.status, 400);
+  assert.match(precision.error, /adaptive_precision/);
+
+  const adaptive = await requestSamplingInterval(pool, mqtt, 'sensor-01', {
+    intervalSec: 60,
+    samplingMode: 'adaptive_energy',
+  });
+  assert.equal(adaptive.config.status, 'pending');
+  assert.equal(adaptive.config.desiredSamplingMode, 'adaptive_energy');
+  assert.equal(adaptive.config.desiredIntervalSec, 60);
+  assert.equal(adaptive.config.appliedSamplingMode, 'fixed');
+  assert.equal(adaptive.config.appliedIntervalSec, 60);
+  assert.deepEqual(mqtt.publishes[0].payload, {
+    samplingIntervalSec: 60,
+    samplingMode: 'adaptive_energy',
+    revision: 5,
+  });
+
+  const confirmed = await ingestConfigState(pool, {
+    topic: stateTopic,
+    payload: {
+      samplingIntervalSec: 60,
+      samplingMode: 'adaptive_energy',
+      revision: 5,
+      status: 'applied',
+    },
+  });
+  assert.equal(confirmed.applied, true);
+  assert.equal(confirmed.config.status, 'synchronized');
+  assert.equal(confirmed.config.appliedSamplingMode, 'adaptive_energy');
+});
+
+test('stores a device-reported precision mode and keeps the previous fixed interval when switching modes', async () => {
+  const pool = createConfigPool([{
+    id: 'sensor-01',
+    appliedIntervalSec: 45,
+    appliedRevision: 3,
+    appliedSamplingMode: 'fixed',
+  }]);
+  const reported = await ingestConfigState(pool, {
+    topic: stateTopic,
+    payload: {
+      samplingIntervalSec: 45,
+      samplingMode: 'adaptive_precision',
+      revision: 4,
+      status: 'applied',
+    },
+  });
+  assert.equal(reported.applied, true);
+  assert.equal(reported.config.appliedSamplingMode, 'adaptive_precision');
+  assert.equal(reported.config.appliedIntervalSec, 45);
+
+  const mqtt = createMqtt();
+  const switched = await requestSamplingInterval(pool, mqtt, 'sensor-01', {
+    intervalSec: 45,
+    samplingMode: 'adaptive_energy',
+  });
+  assert.equal(switched.config.desiredIntervalSec, 45);
+  assert.equal(switched.config.desiredSamplingMode, 'adaptive_energy');
+  assert.equal(switched.config.appliedSamplingMode, 'adaptive_precision');
+  assert.equal(switched.config.status, 'pending');
+});
+
+test('validates profile-specific intervals and rejects adaptive mode on fixed-only nodes', async () => {
+  const pool = createConfigPool([
+    { id: 'central-01', appliedIntervalSec: 60, appliedRevision: 2 },
+    { id: 'sensor-02', appliedIntervalSec: 60, appliedRevision: 2 },
+  ]);
+  const mqtt = createMqtt();
+  const centralAdaptive = await requestSamplingInterval(pool, mqtt, 'central-01', {
+    intervalSec: 60,
+    samplingMode: 'adaptive_energy',
+  });
+  assert.equal(centralAdaptive.status, 400);
+  const airAdaptive = await requestSamplingInterval(pool, mqtt, 'sensor-02', {
+    intervalSec: 60,
+    samplingMode: 'adaptive_energy',
+  });
+  assert.equal(airAdaptive.status, 400);
+  const airFast = await requestSamplingInterval(pool, mqtt, 'sensor-02', {
+    intervalSec: 20,
+    samplingMode: 'fixed',
+  });
+  assert.equal(airFast.status, 400);
+  const airOk = await requestSamplingInterval(pool, mqtt, 'sensor-02', {
+    intervalSec: 30,
+    samplingMode: 'fixed',
+  });
+  assert.equal(airOk.ok, true);
+  assert.equal(airOk.config.status, 'pending');
+  assert.equal(mqtt.publishes[0].topic, 'weather/nodes/sensor-02/config/set');
+});
+
+test('allocates a revision above a newer device-reported revision', async () => {
+  const pool = createConfigPool([{
+    id: 'sensor-01',
+    desiredIntervalSec: 60,
+    desiredRevision: 2,
+    appliedIntervalSec: 60,
+    appliedRevision: 2,
+  }]);
+  const ingested = await ingestConfigState(pool, {
+    topic: stateTopic,
+    payload: { samplingIntervalSec: 30, revision: 10, status: 'applied' },
+  });
+  assert.equal(ingested.applied, true);
+  assert.equal(pool.nodes.get('sensor-01').applied_revision, 10);
+
+  const mqtt = createMqtt();
+  const requested = await requestSamplingInterval(pool, mqtt, 'sensor-01', 15);
+  assert.equal(requested.config.desiredRevision, 11);
+  assert.equal(requested.config.appliedRevision, 10);
+  assert.equal(requested.config.status, 'pending');
+  assert.equal(mqtt.publishes[0].payload.revision, 11);
+});
+
+test('keeps a pending request until the device confirms the same revision, mode, and interval', async () => {
+  const pool = createConfigPool([{
+    id: 'sensor-01',
+    appliedIntervalSec: 60,
+    appliedRevision: 4,
+  }]);
+  const mqtt = createMqtt();
+  const requested = await requestSamplingInterval(pool, mqtt, 'sensor-01', {
+    intervalSec: 60,
+    samplingMode: 'adaptive_energy',
+  });
+  assert.equal(requested.config.status, 'pending');
+  assert.equal(requested.config.appliedSamplingMode, 'fixed');
+
+  const stale = await ingestConfigState(pool, {
+    topic: stateTopic,
+    payload: { samplingIntervalSec: 60, revision: 4, status: 'applied' },
+  });
+  assert.equal(stale.ignored, 'duplicate');
+  assert.equal(deriveConfigStatus({
+    id: 'sensor-01',
+    desiredIntervalSec: 60,
+    desiredSamplingMode: 'adaptive_energy',
+    desiredRevision: 5,
+    appliedIntervalSec: 60,
+    appliedSamplingMode: 'fixed',
+    appliedRevision: 4,
+  }), 'pending');
+
+  const mismatched = await ingestConfigState(pool, {
+    topic: stateTopic,
+    payload: {
+      samplingIntervalSec: 60,
+      samplingMode: 'fixed',
+      revision: 5,
+      status: 'applied',
+    },
+  });
+  assert.equal(mismatched.applied, true);
+  assert.equal(mismatched.config.status, 'conflict');
+});
+
+test('does not treat MQTT publication as device confirmation', async () => {
+  const pool = createConfigPool([{
+    id: 'central-01',
+    appliedIntervalSec: 60,
+    appliedRevision: 1,
+  }]);
+  const mqtt = createMqtt();
+  const requested = await requestSamplingInterval(pool, mqtt, 'central-01', 30);
+  assert.equal(mqtt.publishes.length, 1);
+  assert.equal(requested.config.status, 'pending');
+  assert.equal(requested.config.appliedIntervalSec, 60);
+  assert.equal(requested.config.appliedRevision, 1);
+});
+
+test('rejects retained precision commands and unsupported node configuration', async () => {
+  const pool = createConfigPool([
+    { id: 'sensor-01', appliedIntervalSec: 60, appliedRevision: 1 },
+    { id: 'garden-01', appliedIntervalSec: 60, appliedRevision: 1 },
+  ]);
+  const precision = await ingestConfigSet(pool, {
+    topic: setTopic,
+    payload: {
+      samplingIntervalSec: 60,
+      samplingMode: 'adaptive_precision',
+      revision: 2,
+    },
+  });
+  assert.equal(precision.ok, false);
+
+  const unsupported = await ingestConfigState(pool, {
+    topic: 'weather/nodes/garden-01/config/state',
+    payload: { samplingIntervalSec: 60, revision: 2, status: 'applied' },
+  });
+  assert.equal(unsupported.ok, false);
 });

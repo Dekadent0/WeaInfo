@@ -19,6 +19,8 @@ function nodeRow(values) {
     removed_at: values.removedAt ?? null,
     applied_interval_s: values.appliedIntervalSec ?? null,
     desired_interval_s: values.desiredIntervalSec ?? values.appliedIntervalSec ?? null,
+    applied_sampling_mode: values.appliedSamplingMode ?? (values.appliedIntervalSec == null ? null : 'fixed'),
+    desired_sampling_mode: values.desiredSamplingMode ?? (values.desiredIntervalSec == null && values.appliedIntervalSec == null ? null : 'fixed'),
     config_revision: values.desiredRevision ?? values.appliedRevision ?? null,
     applied_revision: values.appliedRevision ?? null,
   };
@@ -87,6 +89,7 @@ function createRegistry(initial) {
           && node.config_revision > node.applied_revision
         ) {
           node.desired_interval_s = node.applied_interval_s;
+          node.desired_sampling_mode = node.applied_sampling_mode ?? 'fixed';
           node.config_revision = node.applied_revision;
         }
         return { rows: [], rowCount: node ? 1 : 0 };
@@ -437,6 +440,10 @@ test('removes a remote node without deleting historical measurements', async () 
     assert.deepEqual(registryPublish.payload, {
       nodes: [{ nodeId: 'sensor-01', profile: 'weather' }],
     });
+    const cleared = mqtt.publishes.find((entry) => entry.topic === 'weather/nodes/sensor-02/config/set');
+    assert.ok(cleared);
+    assert.equal(cleared.payload, '');
+    assert.deepEqual(cleared.options, { qos: 1, retain: true });
   } finally {
     await close(server);
   }
@@ -506,6 +513,10 @@ test('re-registers a removed node and restores its stored identity', async () =>
     const registryPublish = mqtt.publishes.find((entry) => entry.topic.includes('/nodes/set'));
     assert.ok(registryPublish);
     assert.equal(registryPublish.payload.nodes.some((node) => node.nodeId === 'sensor-02'), true);
+    assert.equal(mqtt.publishes.some((entry) => entry.payload && entry.payload.samplingIntervalSec), false);
+    const cleared = mqtt.publishes.find((entry) => entry.topic === 'weather/nodes/sensor-02/config/set');
+    assert.ok(cleared);
+    assert.equal(cleared.payload, '');
   } finally {
     await close(server);
   }
@@ -566,6 +577,7 @@ test('clears a retained configuration command when a configurable node is remove
     assert.ok(cleared);
     assert.equal(cleared.payload, '');
     assert.deepEqual(cleared.options, { qos: 1, retain: true });
+    assert.equal(mqtt.publishes.some((entry) => entry.payload && entry.payload.samplingIntervalSec), false);
   } finally {
     await close(server);
   }

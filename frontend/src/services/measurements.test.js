@@ -35,7 +35,7 @@ const metrics = [
   { id: 'temperature', label: 'Temperature' },
   { id: 'humidity', label: 'Humidity' },
   { id: 'pressure', label: 'Pressure' },
-  { id: 'co2', label: 'CO2' },
+  { id: 'co2', label: 'CO₂' },
   { id: 'vocIndex', label: 'VOC Index' },
 ];
 
@@ -43,22 +43,24 @@ test('weather cards show pressure and omit air quality tiles', () => {
   assert.deepEqual(tileIdsForProfile('weather'), ['temperature', 'humidity', 'pressure', 'battery']);
   const tiles = measurementTiles('weather', weatherReading);
   assert.deepEqual(tiles.map((tile) => tile.label), ['Temperature', 'Humidity', 'Pressure', 'Battery']);
-  assert.equal(tiles.some((tile) => tile.label === 'CO2' || tile.label === 'VOC Index'), false);
+  assert.equal(tiles.some((tile) => tile.label === 'CO₂' || tile.label === 'VOC Index'), false);
   assert.equal(tiles[2].value, '1015.11 hPa');
 });
 
-test('air quality cards show CO2 and VOC Index and omit pressure', () => {
+test('air quality cards show CO₂ and VOC Index and omit pressure', () => {
   assert.deepEqual(tileIdsForProfile('air_quality'), ['temperature', 'humidity', 'co2', 'vocIndex', 'battery']);
   const tiles = measurementTiles('air_quality', airReading);
-  assert.deepEqual(tiles.map((tile) => tile.label), ['Temperature', 'Humidity', 'CO2', 'VOC Index', 'Battery']);
+  assert.deepEqual(tiles.map((tile) => tile.label), ['Temperature', 'Humidity', 'CO₂', 'VOC Index', 'Battery']);
   assert.equal(tiles.some((tile) => tile.label === 'Pressure'), false);
   assert.equal(tiles.find((tile) => tile.id === 'co2').value, '744 ppm');
   assert.equal(tiles.find((tile) => tile.id === 'vocIndex').value, '79');
+  assert.equal(tiles.find((tile) => tile.id === 'battery').value, '—');
+  assert.match(tiles.find((tile) => tile.id === 'battery').title, /unavailable/);
 });
 
 test('missing VOC Index stays unavailable and is never shown as zero', () => {
   const tiles = measurementTiles('air_quality', warmingAirReading);
-  assert.equal(tiles.find((tile) => tile.id === 'vocIndex').value, 'No data');
+  assert.equal(tiles.find((tile) => tile.id === 'vocIndex').value, '—');
   assert.equal(formatHistoryCell('vocIndex', warmingAirReading), '—');
   assert.equal(formatHistoryCell('co2', warmingAirReading), '744 ppm');
   assert.equal(formatHistoryCell('pressure', warmingAirReading), '—');

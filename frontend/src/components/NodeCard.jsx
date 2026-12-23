@@ -3,7 +3,7 @@ import { Battery, Calendar, Droplets, Gauge, Info, Radio, Thermometer, Waves, Wi
 import MeasurementTile from './MeasurementTile.jsx';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
 import { formatReceivedAt, nodePresence } from '../services/format.js';
-import { measurementTiles, nodeProfile } from '../services/measurements.js';
+import { measurementTiles, nodeProfile, profileLabel } from '../services/measurements.js';
 
 const TILE_ICONS = {
   temperature: Thermometer,
@@ -27,6 +27,7 @@ export default function NodeCard({ node, reading, now }) {
     enabled: node.enabled !== false,
     lastSeen: measurement?.receivedAt ?? node.lastSeen,
     appliedIntervalSec: node.appliedIntervalSec,
+    appliedSamplingMode: node.appliedSamplingMode,
     now,
   });
   const profile = nodeProfile(node);
@@ -44,6 +45,8 @@ export default function NodeCard({ node, reading, now }) {
             <h2 id={`node-${node.id}`}>{node.name}</h2>
             <p className="node-meta">
               <span>{node.deviceType}</span>
+              <span aria-hidden="true">·</span>
+              <span>{profileLabel(profile)}</span>
               <span aria-hidden="true">·</span>
               <span>Status:</span>
               <NodeStatusBadge presence={presence} />
@@ -72,7 +75,13 @@ export default function NodeCard({ node, reading, now }) {
           ) : null}
           <div className={profile === 'air_quality' ? 'measure-grid measure-grid-air' : 'measure-grid measure-grid-weather'}>
             {tiles.map((tile) => (
-              <MeasurementTile key={tile.label} icon={tile.icon} label={tile.label} value={tile.value} />
+              <MeasurementTile
+                key={tile.id}
+                icon={tile.icon}
+                label={tile.label}
+                value={tile.value}
+                title={tile.title}
+              />
             ))}
           </div>
         </>

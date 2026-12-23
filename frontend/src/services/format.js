@@ -74,16 +74,32 @@ export function formatMetric(value, unit) {
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
-export function formatBatteryVolts(batteryMv) {
-  if (batteryMv == null || batteryMv === '') return null;
+export const UNAVAILABLE = '—';
+export const BATTERY_UNAVAILABLE_BELOW_MV = 1000;
+export const BATTERY_UNAVAILABLE_TITLE = 'Battery voltage is unavailable.';
+
+export function isBatteryReadingUnavailable(batteryMv) {
+  if (batteryMv == null || batteryMv === '') return true;
   const number = Number(batteryMv);
-  if (!Number.isFinite(number)) return null;
-  return (number / 1000).toFixed(2);
+  return !Number.isFinite(number) || number < BATTERY_UNAVAILABLE_BELOW_MV;
+}
+
+export function formatBatteryVolts(batteryMv) {
+  if (isBatteryReadingUnavailable(batteryMv)) return null;
+  return (Number(batteryMv) / 1000).toFixed(2);
 }
 
 export function formatBattery(batteryMv) {
   const formatted = formatBatteryVolts(batteryMv);
-  return formatted == null ? 'No data' : `${formatted} V`;
+  return formatted == null ? UNAVAILABLE : `${formatted} V`;
+}
+
+export function batteryPresentation(batteryMv) {
+  const unavailable = isBatteryReadingUnavailable(batteryMv);
+  return {
+    value: formatBattery(batteryMv),
+    title: unavailable ? BATTERY_UNAVAILABLE_TITLE : undefined,
+  };
 }
 
 export function formatReceivedAt(iso) {
@@ -99,20 +115,33 @@ export function formatAxisTime(value) {
   return formatTime(date);
 }
 
-export function offlineThresholdMs(appliedIntervalSec) {
-  if (!Number.isInteger(appliedIntervalSec) || appliedIntervalSec < 5) return ONLINE_THRESHOLD_MS;
-  return Math.max(ONLINE_THRESHOLD_MS, 3 * appliedIntervalSec * 1000);
+export function expectedMaxIntervalSec(appliedIntervalSec, samplingMode = null) {
+  if (samplingMode === 'adaptive_energy' || samplingMode === 'adaptive_precision') return 300;
+  if (!Number.isInteger(appliedIntervalSec) || appliedIntervalSec < 5) return null;
+  return appliedIntervalSec;
 }
 
-export function isNodeOnline(receivedAt, now = Date.now(), appliedIntervalSec = null) {
+export function offlineThresholdMs(appliedIntervalSec, samplingMode = null) {
+  const expected = expectedMaxIntervalSec(appliedIntervalSec, samplingMode);
+  if (expected == null) return ONLINE_THRESHOLD_MS;
+  return Math.max(ONLINE_THRESHOLD_MS, 3 * expected * 1000);
+}
+
+export function isNodeOnline(receivedAt, now = Date.now(), appliedIntervalSec = null, samplingMode = null) {
   if (!receivedAt) return false;
   const received = new Date(receivedAt).getTime();
   if (Number.isNaN(received)) return false;
-  return now - received <= offlineThresholdMs(appliedIntervalSec);
+  return now - received <= offlineThresholdMs(appliedIntervalSec, samplingMode);
 }
 
-export function nodePresence({ enabled = true, lastSeen, now = Date.now(), appliedIntervalSec = null } = {}) {
+export function nodePresence({
+  enabled = true,
+  lastSeen,
+  now = Date.now(),
+  appliedIntervalSec = null,
+  appliedSamplingMode = null,
+} = {}) {
   if (enabled === false) return 'disabled';
   if (!lastSeen) return 'nodata';
-  return isNodeOnline(lastSeen, now, appliedIntervalSec) ? 'online' : 'offline';
+  return isNodeOnline(lastSeen, now, appliedIntervalSec, appliedSamplingMode) ? 'online' : 'offline';
 }

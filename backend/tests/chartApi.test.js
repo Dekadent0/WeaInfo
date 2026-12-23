@@ -138,6 +138,19 @@ test('rejects invalid chart parameters before querying', async () => {
     range: '1y',
   }, NOW);
   assert.equal(range.status, 400);
+  const hour = await getMeasurementChart(pool, {
+    nodeIds: 'central-01',
+    metric: 'temperature',
+    range: '1h',
+  }, NOW);
+  assert.equal(hour.ok, true);
+  assert.equal(hour.chart.range, '1h');
+  assert.equal(hour.chart.from, '2026-12-14T11:00:00.000Z');
+  assert.equal(hour.chart.to, '2026-12-14T12:00:00.000Z');
+  assert.deepEqual(
+    hour.chart.nodes[0].segments.flatMap((segment) => segment.points.map((point) => point.value)),
+    [18, 19],
+  );
   const identifier = await getMeasurementChart(pool, {
     nodeIds: 'bad id',
     metric: 'temperature',

@@ -1,4 +1,6 @@
 export const DEFAULT_INTERVAL_MS = 60 * 1000;
+export const UNKNOWN_CONFIG_INTERVAL_MS = 300 * 1000;
+export const ADAPTIVE_MAX_INTERVAL_MS = 300 * 1000;
 export const GAP_FACTOR = 3;
 export const CADENCE_NEIGHBORS = 8;
 export const CHART_TARGET_POINTS = 1500;
@@ -20,11 +22,17 @@ function comparePoints(left, right) {
   return left.id < right.id ? -1 : 1;
 }
 
-export function fallbackIntervalMs(appliedIntervalSec) {
+export function fallbackIntervalMs(appliedIntervalSec, samplingMode = null) {
+  if (samplingMode === 'adaptive_energy' || samplingMode === 'adaptive_precision') {
+    return ADAPTIVE_MAX_INTERVAL_MS;
+  }
   if (Number.isInteger(appliedIntervalSec) && appliedIntervalSec >= 5 && appliedIntervalSec <= 3600) {
     return appliedIntervalSec * 1000;
   }
-  return DEFAULT_INTERVAL_MS;
+  // Without an applied configuration the chart uses a conservative 300 second
+  // cadence. That avoids false gaps for adaptive or slow nodes, but it can hide
+  // short outages on nodes that were sampling faster than 300 seconds.
+  return UNKNOWN_CONFIG_INTERVAL_MS;
 }
 
 function sideSamples(deltas, index, direction) {
@@ -205,7 +213,7 @@ export function reduceSegments(segments, target = CHART_TARGET_POINTS) {
 
 export function buildNodeChart(points, appliedIntervalSec, options = {}) {
   const finite = points.filter((point) => Number.isFinite(point.time) && Number.isFinite(point.value));
-  const segments = splitByGaps(finite, fallbackIntervalMs(appliedIntervalSec));
+  const segments = splitByGaps(finite, fallbackIntervalMs(appliedIntervalSec, options.samplingMode));
   const reduced = reduceSegments(segments, options.target ?? CHART_TARGET_POINTS);
   return {
     downsampled: reduced.downsampled,

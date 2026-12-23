@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Info, Radio } from 'lucide-react';
 import { useMeasurementHistory } from '../hooks/useMeasurementHistory.js';
 import NodeStatusBadge from './NodeStatusBadge.jsx';
-import { formatReceivedAt, nodePresence } from '../services/format.js';
+import { batteryPresentation, formatReceivedAt, nodePresence } from '../services/format.js';
 import { formatHistoryCell, HISTORY_COLUMNS } from '../services/measurements.js';
 
 export default function NodeHistoryCard({ node, from = null, to = null, now }) {
@@ -23,6 +23,7 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
     enabled: node.enabled !== false,
     lastSeen: node.lastSeen,
     appliedIntervalSec: node.appliedIntervalSec,
+    appliedSamplingMode: node.appliedSamplingMode,
     now,
   });
 
@@ -112,7 +113,12 @@ export default function NodeHistoryCard({ node, from = null, to = null, now }) {
                 <tr key={reading.id}>
                   <td>{formatReceivedAt(reading.receivedAt)}</td>
                   {HISTORY_COLUMNS.map((column) => (
-                    <td key={column.id}>{formatHistoryCell(column.id, reading)}</td>
+                    <td
+                      key={column.id}
+                      title={column.id === 'battery' ? batteryPresentation(reading.batteryMv).title : undefined}
+                    >
+                      {formatHistoryCell(column.id, reading)}
+                    </td>
                   ))}
                 </tr>
               ))}

@@ -367,6 +367,12 @@ img.avatar {
   align-items: stretch;
 }
 
+.node-grid > .node-card,
+.history-grid > .history-card {
+  min-width: 0;
+  height: 100%;
+}
+
 .history-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr));
 }
@@ -374,10 +380,22 @@ img.avatar {
 .node-card,
 .history-card,
 .chart-card,
-.history-filters {
+.history-filters,
+.info-card {
   padding: 1rem 1rem 1.05rem;
   display: grid;
   gap: 0.8rem;
+}
+
+.info-card h2 {
+  font-size: 1.05rem;
+}
+
+.info-card ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.35rem;
 }
 
 .node-card {
@@ -499,6 +517,7 @@ img.avatar {
   padding: 0.55rem 0.6rem 0.65rem;
   background: #fbfcfd;
   min-width: 0;
+  min-height: 4.35rem;
 }
 
 .measure-label {
@@ -507,6 +526,7 @@ img.avatar {
   gap: 0.3rem;
   color: var(--text-secondary);
   font-size: 0.78rem;
+  min-width: 0;
 }
 
 .measure-label svg {
@@ -807,6 +827,7 @@ img.avatar {
   overflow-anchor: none;
   border: 1px solid var(--border);
   border-radius: 10px;
+  max-width: 100%;
 }
 
 table {
@@ -856,6 +877,17 @@ td {
 .banner-error {
   border-color: #f0c9c4;
   background: #fdf3f2;
+}
+
+@media (max-width: 1100px) {
+  .measure-grid-air {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .measure-grid-air .measure-tile:nth-child(-n+3),
+  .measure-grid-air .measure-tile:nth-child(n+4) {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 860px) {
@@ -972,11 +1004,29 @@ td {
   gap: 0.3rem;
 }
 
-.form-field input {
+.form-field input,
+.form-field select {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.45rem 0.6rem;
   background: #fff;
+}
+
+.config-form {
+  justify-items: start;
+}
+
+.sampling-interval-field input,
+.config-form .form-field select {
+  width: 12rem;
+}
+
+.sampling-interval-field input {
+  width: 8rem;
+}
+
+.config-form .button-primary {
+  width: auto;
 }
 
 #node-qr-reader {
@@ -1030,17 +1080,6 @@ td {
   font-size: 1.05rem;
 }
 
-.preset-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.preset-row button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--nav-active);
-  color: var(--accent);
-}
 
 @media (max-width: 640px) {
   .page {
@@ -1053,5 +1092,16 @@ td {
 
   .chart-wrap {
     height: 280px;
+  }
+
+  .chart-tabs,
+  .chart-ranges {
+    width: 100%;
+  }
+
+  .node-actions,
+  .dialog-actions,
+  .history-filter-actions {
+    width: 100%;
   }
 }

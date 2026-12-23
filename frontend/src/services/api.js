@@ -104,10 +104,10 @@ export function getNodeConfig(nodeId, { signal } = {}) {
   return request(`/nodes/${encodeURIComponent(nodeId)}/config`, { signal });
 }
 
-export function updateNodeConfig(nodeId, samplingIntervalSec) {
+export function updateNodeConfig(nodeId, { samplingIntervalSec, samplingMode }) {
   return request(`/nodes/${encodeURIComponent(nodeId)}/config`, {
     method: 'PATCH',
-    body: { samplingIntervalSec },
+    body: { samplingIntervalSec, samplingMode },
   });
 }
 

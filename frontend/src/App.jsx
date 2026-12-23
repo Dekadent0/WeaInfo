@@ -2,12 +2,13 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import RequireSession from './auth/RequireSession.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
+import AboutPage from './pages/AboutPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import NodeDetailPage from './pages/NodeDetailPage.jsx';
 import NodesPage from './pages/NodesPage.jsx';
-import PlaceholderPage from './pages/PlaceholderPage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
 
 function NotFoundPage() {
   return (
@@ -33,8 +34,8 @@ export default function App() {
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/nodes" element={<NodesPage />} />
               <Route path="/nodes/:nodeId" element={<NodeDetailPage />} />
-              <Route path="/settings" element={<PlaceholderPage title="Settings" />} />
-              <Route path="/about" element={<PlaceholderPage title="About" />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/about" element={<AboutPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>

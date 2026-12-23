@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatAxisTime, formatBattery, formatDateTime, formatMetric, formatReceivedAt, formatTime } from './format.js';
+import {
+  BATTERY_UNAVAILABLE_TITLE,
+  batteryPresentation,
+  formatAxisTime,
+  formatBattery,
+  formatDateTime,
+  formatMetric,
+  formatReceivedAt,
+  formatTime,
+} from './format.js';
 
 test('formats local date and time as DD.MM.YYYY HH:mm:ss', () => {
   const date = new Date(2026, 11, 10, 20, 12, 28);
@@ -18,8 +27,18 @@ test('formats midnight as 00:00:00', () => {
 test('does not replace missing metrics with zero', () => {
   assert.equal(formatMetric(null, 'hPa'), 'No data');
   assert.equal(formatMetric(undefined, 'ppm'), 'No data');
-  assert.equal(formatBattery(null), 'No data');
+  assert.equal(formatBattery(null), '—');
   assert.equal(formatMetric(0, 'ppm'), '0.00 ppm');
+});
+
+test('treats battery readings below 1 V as unavailable without changing valid voltages', () => {
+  assert.equal(formatBattery(30), '—');
+  assert.equal(formatBattery(148), '—');
+  assert.equal(formatBattery(999), '—');
+  assert.equal(formatBattery(1000), '1.00 V');
+  assert.equal(formatBattery(4120), '4.12 V');
+  assert.equal(batteryPresentation(30).title, BATTERY_UNAVAILABLE_TITLE);
+  assert.equal(batteryPresentation(4120).title, undefined);
 });
 
 test('renders a UTC instant in the local timezone', () => {

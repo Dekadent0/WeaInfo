@@ -41,7 +41,8 @@ test('lists every node in the legend and fades the ones that are hidden', () => 
   assert.equal(chartLegendEntries(nodes, ['sensor-01'])[1].color, '#1769C2');
 });
 
-test('refreshes the day chart faster than the longer ranges', () => {
+test('refreshes the hour and day charts faster than the longer ranges', () => {
+  assert.equal(chartRefreshMs('1h'), 15_000);
   assert.equal(chartRefreshMs('24h'), 15_000);
   assert.equal(chartRefreshMs('7d'), 60_000);
   assert.equal(chartRefreshMs('30d'), 60_000);
@@ -49,6 +50,10 @@ test('refreshes the day chart faster than the longer ranges', () => {
 
 test('uses a rolling window ending at the current time', () => {
   const now = Date.parse('2026-12-14T12:00:00.000Z');
+  assert.deepEqual(chartWindow('1h', now), {
+    from: Date.parse('2026-12-14T11:00:00.000Z'),
+    to: now,
+  });
   assert.deepEqual(chartWindow('24h', now), {
     from: Date.parse('2026-12-13T12:00:00.000Z'),
     to: now,
@@ -82,7 +87,7 @@ test('does not anchor the vertical axis at zero', () => {
   assert.deepEqual(chartYDomain([1013]), [1012, 1014]);
 });
 
-test('keeps temperature humidity and pressure and adds CO2 and VOC Index', () => {
+test('keeps temperature humidity and pressure and adds CO₂ and VOC Index', () => {
   assert.deepEqual(CHART_METRICS.map((metric) => metric.id), [
     'temperature',
     'humidity',
@@ -133,6 +138,7 @@ test('labels a day with times and a longer range with dates', () => {
   const midnight = new Date(2026, 11, 14, 0, 0, 0);
   const afternoon = new Date(2026, 11, 14, 15, 30, 0);
   const newYear = new Date(2026, 0, 1, 8, 0, 0);
+  assert.equal(formatChartAxis(afternoon, '1h'), '15:30');
   assert.equal(formatChartAxis(midnight, '24h'), '14.12 00:00');
   assert.equal(formatChartAxis(afternoon, '24h'), '15:30');
   assert.equal(formatChartAxis(afternoon, '7d'), '14.12');

@@ -1,4 +1,4 @@
-import { formatBattery, formatNumber } from './format.js';
+import { batteryPresentation, formatNumber, UNAVAILABLE } from './format.js';
 
 export const WEATHER_PROFILE = 'weather';
 export const AIR_QUALITY_PROFILE = 'air_quality';
@@ -20,13 +20,17 @@ export const HISTORY_COLUMNS = [
   { id: 'temperature', label: 'Temperature' },
   { id: 'humidity', label: 'Humidity' },
   { id: 'pressure', label: 'Pressure' },
-  { id: 'co2', label: 'CO2' },
+  { id: 'co2', label: 'CO₂' },
   { id: 'vocIndex', label: 'VOC Index' },
   { id: 'battery', label: 'Battery' },
 ];
 
 export function nodeProfile(node) {
   return node?.profile === AIR_QUALITY_PROFILE ? AIR_QUALITY_PROFILE : WEATHER_PROFILE;
+}
+
+export function profileLabel(profile) {
+  return profile === AIR_QUALITY_PROFILE ? 'Air quality' : 'Weather';
 }
 
 export function tileIdsForProfile(profile) {
@@ -59,8 +63,7 @@ export function formatQuantity(value, { integer = false } = {}) {
 export function formatHistoryCell(columnId, measurement) {
   if (!measurement) return '—';
   if (columnId === 'battery') {
-    const formatted = formatBattery(measurement.batteryMv);
-    return formatted === 'No data' ? '—' : formatted;
+    return batteryPresentation(measurement.batteryMv).value;
   }
   if (columnId === 'temperature') {
     const formatted = formatQuantity(measurement.temperature);
@@ -86,9 +89,9 @@ export function formatHistoryCell(columnId, measurement) {
 }
 
 function tileValue(measurement, read) {
-  if (!measurement) return 'No data';
+  if (!measurement) return UNAVAILABLE;
   const formatted = read(measurement);
-  return formatted == null ? 'No data' : formatted;
+  return formatted == null ? UNAVAILABLE : formatted;
 }
 
 export function measurementTiles(profile, measurement) {
@@ -96,33 +99,40 @@ export function measurementTiles(profile, measurement) {
     temperature: 'Temperature',
     humidity: 'Humidity',
     pressure: 'Pressure',
-    co2: 'CO2',
+    co2: 'CO₂',
     vocIndex: 'VOC Index',
     battery: 'Battery',
   };
-  return tileIdsForProfile(profile).map((id) => ({
-    id,
-    label: labels[id],
-    value: tileValue(measurement, (reading) => {
-      if (id === 'temperature') {
-        const formatted = formatQuantity(reading.temperature);
-        return formatted == null ? null : `${formatted} °C`;
-      }
-      if (id === 'humidity') {
-        const formatted = formatQuantity(reading.humidity);
-        return formatted == null ? null : `${formatted} %RH`;
-      }
-      if (id === 'pressure') {
-        const formatted = formatQuantity(reading.pressure);
-        return formatted == null ? null : `${formatted} hPa`;
-      }
-      if (id === 'co2') {
-        const formatted = formatQuantity(reading.co2, { integer: true });
-        return formatted == null ? null : `${formatted} ppm`;
-      }
-      if (id === 'vocIndex') return formatQuantity(reading.vocIndex, { integer: true });
-      const battery = formatBattery(reading.batteryMv);
-      return battery === 'No data' ? null : battery;
-    }),
-  }));
+  return tileIdsForProfile(profile).map((id) => {
+    const tile = {
+      id,
+      label: labels[id],
+      value: tileValue(measurement, (reading) => {
+        if (id === 'temperature') {
+          const formatted = formatQuantity(reading.temperature);
+          return formatted == null ? null : `${formatted} °C`;
+        }
+        if (id === 'humidity') {
+          const formatted = formatQuantity(reading.humidity);
+          return formatted == null ? null : `${formatted} %RH`;
+        }
+        if (id === 'pressure') {
+          const formatted = formatQuantity(reading.pressure);
+          return formatted == null ? null : `${formatted} hPa`;
+        }
+        if (id === 'co2') {
+          const formatted = formatQuantity(reading.co2, { integer: true });
+          return formatted == null ? null : `${formatted} ppm`;
+        }
+        if (id === 'vocIndex') return formatQuantity(reading.vocIndex, { integer: true });
+        return batteryPresentation(reading.batteryMv).value;
+      }),
+    };
+    if (id === 'battery') {
+      tile.title = measurement
+        ? batteryPresentation(measurement.batteryMv).title
+        : batteryPresentation(null).title;
+    }
+    return tile;
+  });
 }

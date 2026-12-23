@@ -1,10 +1,16 @@
 const CONFIG_COLUMNS = `
   id, enabled, removed_at,
   desired_interval_s, applied_interval_s,
+  desired_sampling_mode, applied_sampling_mode,
   config_revision, applied_revision,
   config_updated_at, config_confirmed_at,
   config_publish_failed, config_conflict
 `;
+
+function normalizeMode(value, interval) {
+  if (value == null || value === '') return interval == null ? null : 'fixed';
+  return value;
+}
 
 export function mapConfigRow(row) {
   if (!row) return null;
@@ -14,6 +20,8 @@ export function mapConfigRow(row) {
     removed: row.removed_at != null,
     desiredIntervalSec: row.desired_interval_s == null ? null : row.desired_interval_s,
     appliedIntervalSec: row.applied_interval_s == null ? null : row.applied_interval_s,
+    desiredSamplingMode: normalizeMode(row.desired_sampling_mode, row.desired_interval_s),
+    appliedSamplingMode: normalizeMode(row.applied_sampling_mode, row.applied_interval_s),
     desiredRevision: row.config_revision == null ? null : row.config_revision,
     appliedRevision: row.applied_revision == null ? null : row.applied_revision,
     updatedAt: row.config_updated_at ? new Date(row.config_updated_at).toISOString() : null,
@@ -46,32 +54,41 @@ export async function lockConfigRow(client, id) {
   return mapConfigRow(result.rows[0]);
 }
 
-export async function saveDesiredConfig(client, { nodeId, intervalSec, revision, updatedAt }) {
+export async function saveDesiredConfig(client, { nodeId, intervalSec, samplingMode, revision, updatedAt }) {
   const result = await client.query(
     `UPDATE sensor_nodes
      SET desired_interval_s = $2,
-         config_revision = $3,
-         config_updated_at = $4,
+         desired_sampling_mode = $3,
+         config_revision = $4,
+         config_updated_at = $5,
          config_conflict = FALSE,
          config_publish_failed = FALSE
      WHERE id = $1
      RETURNING ${CONFIG_COLUMNS}`,
-    [nodeId, intervalSec, revision, updatedAt],
+    [nodeId, intervalSec, samplingMode, revision, updatedAt],
   );
   return mapConfigRow(result.rows[0]);
 }
 
-export async function saveAppliedConfig(client, { nodeId, intervalSec, revision, confirmedAt, clearPublishFailure }) {
+export async function saveAppliedConfig(client, {
+  nodeId,
+  intervalSec,
+  samplingMode,
+  revision,
+  confirmedAt,
+  clearPublishFailure,
+}) {
   const result = await client.query(
     `UPDATE sensor_nodes
      SET applied_interval_s = $2,
-         applied_revision = $3,
-         config_confirmed_at = $4,
+         applied_sampling_mode = $3,
+         applied_revision = $4,
+         config_confirmed_at = $5,
          config_conflict = FALSE,
-         config_publish_failed = CASE WHEN $5 THEN FALSE ELSE config_publish_failed END
+         config_publish_failed = CASE WHEN $6 THEN FALSE ELSE config_publish_failed END
      WHERE id = $1
      RETURNING ${CONFIG_COLUMNS}`,
-    [nodeId, intervalSec, revision, confirmedAt, clearPublishFailure],
+    [nodeId, intervalSec, samplingMode, revision, confirmedAt, clearPublishFailure],
   );
   return mapConfigRow(result.rows[0]);
 }
@@ -89,6 +106,7 @@ export async function cancelPendingConfig(client, nodeId) {
   await client.query(
     `UPDATE sensor_nodes
      SET desired_interval_s = applied_interval_s,
+         desired_sampling_mode = COALESCE(applied_sampling_mode, 'fixed'),
          config_revision = applied_revision,
          config_publish_failed = FALSE,
          config_conflict = FALSE

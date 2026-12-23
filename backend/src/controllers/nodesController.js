@@ -113,7 +113,10 @@ export function createNodesController({ pool, mqtt }) {
         return;
       }
       try {
-        const result = await requestSamplingInterval(pool, mqtt, req.params.id, parsed.intervalSec);
+        const result = await requestSamplingInterval(pool, mqtt, req.params.id, {
+          intervalSec: parsed.intervalSec,
+          samplingMode: parsed.samplingMode,
+        });
         if (!result.ok) {
           res.status(result.status).json({ error: result.error });
           return;

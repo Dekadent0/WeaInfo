@@ -39,12 +39,15 @@ export async function getMeasurementChart(pool, query, now = new Date()) {
   let downsampled = false;
   const nodes = parsed.nodeIds.map((id) => {
     const node = known.get(id);
-    const chart = buildNodeChart(byNode.get(id), node.appliedIntervalSec);
+    const chart = buildNodeChart(byNode.get(id), node.appliedIntervalSec, {
+      samplingMode: node.appliedSamplingMode,
+    });
     if (chart.downsampled) downsampled = true;
     return {
       id: node.id,
       name: node.name,
       appliedIntervalSec: node.appliedIntervalSec,
+      appliedSamplingMode: node.appliedSamplingMode,
       downsampled: chart.downsampled,
       segments: chart.segments.map((segment) => ({
         points: segment.map(presentPoint),

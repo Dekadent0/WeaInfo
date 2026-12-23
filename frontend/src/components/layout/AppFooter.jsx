@@ -6,8 +6,6 @@ export default function AppFooter() {
     <footer className="app-footer">
       <p>WeaInfo <span className="footer-version">v{APP_VERSION}</span></p>
       <p className="footer-links">
-        <span title="Not available">Documentation</span>
-        <span title="Not available">Support</span>
         <Link to="/about">About</Link>
       </p>
     </footer>

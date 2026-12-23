@@ -3,6 +3,7 @@ import { nodeLineColor } from './nodeLayout.js';
 export const DESELECTED_LEGEND_COLOR = '#98A2B3';
 
 export const CHART_RANGES = [
+  { id: '1h', label: '1 hour', refreshMs: 15 * 1000 },
   { id: '24h', label: '24 hours', refreshMs: 15 * 1000 },
   { id: '7d', label: '7 days', refreshMs: 60 * 1000 },
   { id: '30d', label: '30 days', refreshMs: 60 * 1000 },
@@ -29,7 +30,7 @@ export const CHART_METRICS = [
   },
   {
     id: 'co2',
-    label: 'CO2',
+    label: 'CO₂',
     unit: 'ppm',
     description: 'Carbon dioxide readings from each air quality node.',
   },
@@ -73,6 +74,7 @@ export function metricDescription(metric, singleNode) {
 }
 
 export function chartWindow(range, now = Date.now()) {
+  if (range === '1h') return { from: now - 60 * 60 * 1000, to: now };
   const days = range === '30d' ? 30 : range === '7d' ? 7 : 1;
   return { from: now - days * 24 * 60 * 60 * 1000, to: now };
 }
@@ -122,7 +124,7 @@ export function formatChartAxis(value, range) {
   const day = String(date.getDate()).padStart(2, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const year = String(date.getFullYear());
-  if (range === '24h') {
+  if (range === '1h' || range === '24h') {
     const hours = String(date.getHours()).padStart(2, '0');
     const minutes = String(date.getMinutes()).padStart(2, '0');
     const time = `${hours}:${minutes}`;

@@ -1,4 +1,6 @@
-export const CONFIGURABLE_NODE_IDS = new Set(['central-01', 'sensor-01']);
+import { isConfigurableNode, normalizeSamplingMode } from './samplingCapabilities.js';
+
+export { isConfigurableNode };
 export const MIN_INTERVAL_SEC = 5;
 export const MAX_INTERVAL_SEC = 3600;
 export const MAX_REVISION = 2147483647;
@@ -75,15 +77,22 @@ export function validateConfigState({ topic, payload }) {
   if (!interval.ok) return interval;
   const revision = readRevision(decoded.value, { minimum: 0 });
   if (!revision.ok) return revision;
-  if (revision.value === 0 && interval.value !== 60) {
-    return reject('Revision 0 is valid only for a 60 second interval');
+  const mode = normalizeSamplingMode(decoded.value.samplingMode);
+  if (!mode.ok) return reject(mode.reason);
+  if (revision.value === 0 && (interval.value !== 60 || mode.value !== 'fixed')) {
+    return reject('Revision 0 is valid only for a 60 second fixed interval');
   }
   if (decoded.value.status !== 'applied') {
     return reject('Configuration status must be applied');
   }
   return {
     ok: true,
-    value: { nodeId, intervalSec: interval.value, revision: revision.value },
+    value: {
+      nodeId,
+      intervalSec: interval.value,
+      samplingMode: mode.value,
+      revision: revision.value,
+    },
   };
 }
 
@@ -96,12 +105,15 @@ export function validateConfigSet({ topic, payload }) {
   if (!interval.ok) return interval;
   const revision = readRevision(decoded.value, { minimum: 1 });
   if (!revision.ok) return revision;
+  const mode = normalizeSamplingMode(decoded.value.samplingMode);
+  if (!mode.ok) return reject(mode.reason);
   return {
     ok: true,
-    value: { nodeId, intervalSec: interval.value, revision: revision.value },
+    value: {
+      nodeId,
+      intervalSec: interval.value,
+      samplingMode: mode.value,
+      revision: revision.value,
+    },
   };
-}
-
-export function isConfigurableNode(nodeId) {
-  return CONFIGURABLE_NODE_IDS.has(nodeId);
 }

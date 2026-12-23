@@ -7,6 +7,7 @@ import RenameNodeDialog from '../components/RenameNodeDialog.jsx';
 import { refreshRegisteredNodes, useNodes } from '../hooks/useNodes.js';
 import { updateNode } from '../services/api.js';
 import { formatReceivedAt, nodePresence } from '../services/format.js';
+import { nodeProfile, profileLabel } from '../services/measurements.js';
 
 export default function NodesPage() {
   const { nodes, loading, error } = useNodes();
@@ -64,6 +65,7 @@ export default function NodesPage() {
             enabled: node.enabled !== false,
             lastSeen: node.lastSeen,
             appliedIntervalSec: node.appliedIntervalSec,
+            appliedSamplingMode: node.appliedSamplingMode,
             now,
           });
           return (
@@ -79,6 +81,8 @@ export default function NodesPage() {
                       <span>{node.id}</span>
                       <span aria-hidden="true">·</span>
                       <span>{node.deviceType}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{profileLabel(nodeProfile(node))}</span>
                     </p>
                   </div>
                 </div>

@@ -11,7 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useChartData } from '../hooks/useChartData.js';
-import { formatReceivedAt } from '../services/format.js';
+import { formatReceivedAt, UNAVAILABLE } from '../services/format.js';
 import { formatQuantity, nodesForChartMetric, chartMetricsForProfile } from '../services/measurements.js';
 import { nodeLineColor } from '../services/nodeLayout.js';
 import {
@@ -52,7 +52,13 @@ function ReadingTooltip({ active, payload, unit, metric }) {
           <div key={`${point.name}-${point.id}`}>
             <p className="chart-tooltip-name" style={{ color: item.color }}>{point.name}</p>
             <p>{formatReceivedAt(point.receivedAt)}</p>
-            <p>{formatChartValue(point.value, metric) ?? 'No data'}{unit ? ` ${unit}` : ''}</p>
+            <p>
+              {(() => {
+                const formatted = formatChartValue(point.value, metric);
+                if (formatted == null) return UNAVAILABLE;
+                return unit ? `${formatted} ${unit}` : formatted;
+              })()}
+            </p>
           </div>
         );
       })}
@@ -211,6 +217,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
       {selectedIds.length > 0 && shown ? (
         <>
           {hasPoints || waitingForThisView ? null : <p className="empty">No measurements in this period.</p>}
+          {hasPoints || waitingForThisView ? (
           <div className="chart-wrap">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart margin={{ top: 12, right: 12, bottom: 4, left: 8 }}>
@@ -222,7 +229,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
                   scale="time"
                   allowDataOverflow
                   tickFormatter={(value) => formatChartAxis(value, range)}
-                  minTickGap={range === '24h' ? 28 : 40}
+                  minTickGap={range === '1h' || range === '24h' ? 28 : 40}
                   tick={{ fill: '#667085', fontSize: 12 }}
                   tickLine={false}
                   axisLine={{ stroke: '#DFE5EC' }}
@@ -267,6 +274,7 @@ export default function EnvironmentalChart({ nodes, singleNode = false }) {
               </LineChart>
             </ResponsiveContainer>
           </div>
+          ) : null}
         </>
       ) : null}
       {singleNode ? null : (

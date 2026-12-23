@@ -1,6 +1,6 @@
-export default function MeasurementTile({ icon: Icon, label, value }) {
+export default function MeasurementTile({ icon: Icon, label, value, title }) {
   return (
-    <article className="measure-tile">
+    <article className="measure-tile" title={title}>
       <p className="measure-label">
         <Icon size={15} aria-hidden="true" />
         {label}

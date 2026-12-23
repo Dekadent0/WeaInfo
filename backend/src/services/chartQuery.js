@@ -9,6 +9,7 @@ export const CHART_METRICS = {
 };
 
 export const CHART_RANGES = {
+  '1h': 60 * 60 * 1000,
   '24h': 24 * 60 * 60 * 1000,
   '7d': 7 * 24 * 60 * 60 * 1000,
   '30d': 30 * 24 * 60 * 60 * 1000,
@@ -54,7 +55,7 @@ export function parseChartQuery(query) {
     return invalid('Invalid metric. Expected temperature, humidity, pressure, co2, or vocIndex.');
   }
   if (Array.isArray(query.range) || typeof query.range !== 'string' || !CHART_RANGES[query.range]) {
-    return invalid('Invalid range. Expected 24h, 7d, or 30d.');
+    return invalid('Invalid range. Expected 1h, 24h, 7d, or 30d.');
   }
 
   return {
